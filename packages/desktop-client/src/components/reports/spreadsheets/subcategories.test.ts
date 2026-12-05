@@ -1,5 +1,6 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import type {
+  balanceTypeOpType,
   CategoryEntity,
   CategoryGroupEntity,
   DataEntity,
@@ -21,10 +22,12 @@ import {
   getNestedSubcategoryIds,
   getRolledUpCategoryIds,
   getRolledUpSubcategoryIdsByParent,
+  getSegmentKey,
   getSelectedCategoryIds,
   getSubcategoryIdsByParent,
   hideSubcategoriesOfHiddenParents,
   isComplexCategoryCondition,
+  showsSubcategorySegments,
 } from './subcategories';
 
 vi.mock('@actual-app/core/platform/client/connection', () => ({
@@ -136,7 +139,7 @@ async function runGrouped(
 
 async function runCustom(
   categories: ReturnType<typeof makeCategories>,
-  balanceTypeOp: 'totalDebts' | 'totalBudgeted' = 'totalDebts',
+  balanceTypeOp: balanceTypeOpType = 'totalDebts',
   conditions: RuleConditionEntity[] = [],
 ) {
   let result: DataEntity | undefined;
@@ -411,6 +414,200 @@ describe('reports with some subcategories unchecked', () => {
     expect(foodGroup.categories?.map(c => [c.id, c.totalDebts])).toEqual([
       ['restaurants', -3000],
     ]);
+  });
+});
+
+describe('segments of a parent category in the graphs', () => {
+  // Spent as above, plus refunds: Food directly 20, Groceries 5.
+  const refunds = [row(food, 2000), row(groceries, 500)];
+
+  function transactions(debts: QueryDataEntity[], assets = refunds) {
+    vi.mocked(aqlQuery).mockImplementation((async (type: unknown) => ({
+      data: type === 'debts' ? debts : type === 'assets' ? assets : [],
+    })) as typeof aqlQuery);
+  }
+
+  function checked(ids: string[]): RuleConditionEntity[] {
+    return [{ field: 'category', op: 'oneOf', value: ids, type: 'id' }];
+  }
+
+  // The keys each interval holds that aren't a report row or a total.
+  function segmentKeys(interval: object) {
+    return Object.keys(interval).filter(key => key.includes(':'));
+  }
+
+  beforeEach(() => {
+    vi.mocked(send).mockImplementation((async (name: string) =>
+      name === 'make-filters-from-conditions'
+        ? { filters: [] }
+        : undefined) as typeof send);
+    transactions(spending);
+  });
+
+  it.each(['totalDebts', 'totalAssets', 'totalTotals'] as const)(
+    'splits a parent into segments that add up to its bar (%s)',
+    async balanceTypeOp => {
+      const data = await runCustom(makeCategories(), balanceTypeOp);
+      const foodRow = byId(data?.data, 'food');
+      const segments = foodRow?.subcategories ?? [];
+
+      expect(segments.length).toBeGreaterThan(0);
+      expect(
+        segments.reduce((sum, segment) => sum + segment[balanceTypeOp], 0),
+      ).toBe(foodRow?.[balanceTypeOp]);
+
+      // Each interval holds every segment's amount, adding up to the
+      // parent's amount in that interval.
+      const [month] = data?.intervalData ?? [];
+      const byKey = month as unknown as Record<string, number>;
+      expect(segmentKeys(month).sort()).toEqual(
+        segments.map(getSegmentKey).sort(),
+      );
+      expect(segmentKeys(month).reduce((sum, key) => sum + byKey[key], 0)).toBe(
+        byKey.food,
+      );
+
+      // Totals still add up top-level rows only.
+      expect(data?.totalDebts).toBe(-19000);
+      expect(data?.totalAssets).toBe(2500);
+    },
+  );
+
+  it('splits a budgeted parent into segments that add up to its bar', async () => {
+    vi.mocked(send).mockImplementation((async (name: string) => {
+      if (name === 'make-filters-from-conditions') {
+        return { filters: [] };
+      }
+      return [
+        { name: 'budget202609!budget-food', value: 5000 },
+        { name: 'budget202609!budget-restaurants', value: 15000 },
+        { name: 'budget202609!budget-groceries', value: 20000 },
+        { name: 'budget202609!budget-rent', value: 100000 },
+      ];
+    }) as typeof send);
+
+    const data = await runCustom(makeCategories(), 'totalBudgeted');
+    const foodRow = byId(data?.data, 'food');
+
+    expect(
+      foodRow?.subcategories?.map(c => [getSegmentKey(c), c.totalBudgeted]),
+    ).toEqual([
+      ['subcategory:restaurants', 15000],
+      ['subcategory:groceries', 20000],
+      ['unallocated:food', 5000],
+    ]);
+    expect(foodRow?.totalBudgeted).toBe(40000);
+    expect(data?.intervalData[0]).toMatchObject({
+      food: 40000,
+      'subcategory:groceries': 20000,
+      'subcategory:restaurants': 15000,
+      'unallocated:food': 5000,
+    });
+  });
+
+  it('draws segments only for balance types whose segments add up', () => {
+    expect(showsSubcategorySegments('totalDebts')).toBe(true); // Payment
+    expect(showsSubcategorySegments('totalAssets')).toBe(true); // Deposit
+    expect(showsSubcategorySegments('totalBudgeted')).toBe(true);
+    // Net, Net Payment and Net Deposit keep a single solid bar
+    expect(showsSubcategorySegments('totalTotals')).toBe(false);
+    expect(showsSubcategorySegments('netDebts')).toBe(false);
+    expect(showsSubcategorySegments('netAssets')).toBe(false);
+  });
+
+  it('colors the segments in shades of the parent, its own amounts first', async () => {
+    const data = await runCustom(makeCategories());
+    const foodEntry = data?.legend?.find(entry => entry.id === 'food');
+    const segments = foodEntry?.subcategories ?? [];
+
+    expect(segments.map(s => [s.dataKey, s.name])).toEqual([
+      ['unallocated:food', 'Not in a subcategory'],
+      ['subcategory:restaurants', 'Restaurants'],
+      ['subcategory:groceries', 'Groceries'],
+    ]);
+    expect(segments[0].color).toBe(foodEntry?.color);
+    const colors = new Set(segments.map(s => s.color));
+    expect(colors.size).toBe(segments.length);
+
+    // A category without subcategories has no segments.
+    const rentEntry = data?.legend?.find(entry => entry.id === 'rent');
+    expect(rentEntry?.subcategories).toBeUndefined();
+  });
+
+  it('gives an unchecked subcategory no segment', async () => {
+    transactions(
+      spending.filter(r => r.category !== 'restaurants'),
+      refunds,
+    );
+
+    const data = await runCustom(
+      makeCategories(),
+      'totalDebts',
+      checked(['food', 'groceries']),
+    );
+    const foodRow = byId(data?.data, 'food');
+
+    expect(foodRow?.subcategories?.map(c => [c.name, c.totalDebts])).toEqual([
+      ['Groceries', -5000],
+      ['Not in a subcategory', -1000],
+    ]);
+    expect(segmentKeys(data?.intervalData[0] ?? {}).sort()).toEqual([
+      'subcategory:groceries',
+      'unallocated:food',
+    ]);
+  });
+
+  it('leaves a parent whole when all its subcategories are unchecked', async () => {
+    transactions(spending.filter(r => r.category === 'food'));
+
+    const data = await runCustom(
+      makeCategories(),
+      'totalDebts',
+      checked(['food']),
+    );
+    const foodRow = byId(data?.data, 'food');
+
+    expect(foodRow?.totalDebts).toBe(-1000);
+    expect(foodRow?.subcategories).toBeUndefined();
+    expect(segmentKeys(data?.intervalData[0] ?? {})).toEqual([]);
+    expect(data?.legend?.[0].subcategories).toBeUndefined();
+  });
+
+  it('gives a subcategory checked without its parent a bar of its own', async () => {
+    transactions(spending.filter(r => r.category === 'restaurants'));
+
+    const data = await runCustom(
+      makeCategories(),
+      'totalDebts',
+      checked(['restaurants']),
+    );
+
+    expect(data?.data?.map(c => [c.id, c.totalDebts, c.subcategories])).toEqual(
+      [['restaurants', -3000, undefined]],
+    );
+    expect(segmentKeys(data?.intervalData[0] ?? {})).toEqual([]);
+  });
+
+  it('shows only the subcategories of a parent with nothing of its own', async () => {
+    transactions(
+      spending.filter(r => r.category !== 'food'),
+      [],
+    );
+
+    const data = await runCustom(makeCategories());
+    const foodRow = byId(data?.data, 'food');
+
+    expect(foodRow?.totalDebts).toBe(-8000);
+    expect(foodRow?.subcategories?.map(c => [c.name, c.totalDebts])).toEqual([
+      ['Restaurants', -3000],
+      ['Groceries', -5000],
+    ]);
+    expect(segmentKeys(data?.intervalData[0] ?? {})).not.toContain(
+      'unallocated:food',
+    );
+    expect(data?.legend?.[0].subcategories?.some(s => s.isUnallocated)).toBe(
+      false,
+    );
   });
 });
 

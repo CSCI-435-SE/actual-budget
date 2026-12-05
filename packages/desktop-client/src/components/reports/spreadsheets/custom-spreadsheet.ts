@@ -38,8 +38,10 @@ import {
   getNestedSubcategoryIds,
   getRolledUpCategoryIds,
   getRolledUpSubcategoryIdsByParent,
+  getSegmentKey,
   getSelectedCategoryIds,
   getSubcategoryIdsByParent,
+  splitSubcategoryRows,
 } from './subcategories';
 import {
   determineIntervalRange,
@@ -298,8 +300,8 @@ export function createCustomSpreadsheet({
       [],
     );
 
-    const calcData: GroupedEntity[] = rowItems.map(item => {
-      const calc = recalculate({
+    const calculateItem = (item: UncategorizedEntity, categoryIds?: string[]) =>
+      recalculate({
         item,
         intervals,
         assets,
@@ -310,10 +312,51 @@ export function createCustomSpreadsheet({
         showUncategorized,
         startDate,
         endDate,
-        categoryIds: getRolledUpCategoryIds(item.id, subcategoryIdsByParent),
+        categoryIds,
       });
-      return { ...calc };
+
+    // A parent's row also carries the segments its bar is split into, the
+    // same rows the Table shows under it. They're for display only; the
+    // totals above and below add up top-level rows alone.
+    const calcData: GroupedEntity[] = rowItems.map(item => {
+      const calc = calculateItem(
+        item,
+        getRolledUpCategoryIds(item.id, subcategoryIdsByParent),
+      );
+      const subcategoryIds = item.id
+        ? subcategoryIdsByParent.get(item.id)
+        : undefined;
+      if (!subcategoryIds) {
+        return calc;
+      }
+      return {
+        ...calc,
+        subcategories: splitSubcategoryRows({
+          parent: item,
+          subcategories: groupByList.filter(cat =>
+            subcategoryIds.includes(cat.id),
+          ),
+          calculate: cat => calculateItem(cat),
+          showEmpty,
+          balanceTypeOp,
+          sortByOp,
+        }),
+      };
     });
+
+    // Each interval also holds every segment's amount, so a stacked graph
+    // can draw it. The rows were added up over the same intervals, so they
+    // line up by index.
+    calcData.forEach(row =>
+      row.subcategories?.forEach(segment => {
+        const segmentKey = getSegmentKey(segment);
+        segment.intervalData.forEach((segmentInterval, index) => {
+          Object.assign(intervalData[index], {
+            [segmentKey]: getStackedAmount(segmentInterval, balanceTypeOp),
+          });
+        });
+      }),
+    );
 
     // Budgeted reports also compare with what was spent. It's added up
     // from the rows above, which are top-level only, so each category's
@@ -384,4 +427,17 @@ export function createCustomSpreadsheet({
       ...(isBudgeted && { totalSpent }),
     });
   };
+}
+
+// The amount a stacked graph draws for one interval of a row, the same
+// way each row's amount is worked out for `intervalData` above: payments
+// and net payments as positive amounts, net amounts clamped at zero.
+function getStackedAmount(
+  interval: IntervalEntity,
+  balanceTypeOp: balanceTypeOpType,
+): number {
+  if (balanceTypeOp === 'totalDebts' || balanceTypeOp === 'netDebts') {
+    return Math.abs(interval[balanceTypeOp]);
+  }
+  return interval[balanceTypeOp];
 }

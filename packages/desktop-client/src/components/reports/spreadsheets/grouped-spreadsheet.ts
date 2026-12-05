@@ -1,7 +1,6 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type { GroupedEntity } from '@actual-app/core/types/models';
-import { t } from 'i18next';
 
 import {
   categoryLists,
@@ -24,6 +23,7 @@ import {
   getRolledUpSubcategoryIdsByParent,
   getSelectedCategoryIds,
   getSubcategoryIdsByParent,
+  splitSubcategoryRows,
 } from './subcategories';
 import {
   determineIntervalRange,
@@ -160,34 +160,18 @@ export function createGroupedSpreadsheet({
                 return calculateCategory(item);
               }
 
-              const subcategories = (group.categories ?? [])
-                .filter(cat => subcategoryIds.includes(cat.id))
-                .map(cat => calculateCategory(cat))
-                .filter(i =>
-                  filterEmptyRows({ showEmpty, data: i, balanceTypeOp }),
-                )
-                .sort(sortData({ balanceTypeOp, sortByOp }));
-              const unallocated: GroupedEntity = {
-                ...calculateCategory(item),
-                name:
-                  balanceTypeOp === 'totalBudgeted'
-                    ? t('Unallocated')
-                    : t('Not in a subcategory'),
-                isUnallocated: true,
-              };
-
               return {
                 ...calculateCategory(item, [item.id, ...subcategoryIds]),
-                subcategories: [
-                  ...subcategories,
-                  ...(filterEmptyRows({
-                    showEmpty,
-                    data: unallocated,
-                    balanceTypeOp,
-                  })
-                    ? [unallocated]
-                    : []),
-                ],
+                subcategories: splitSubcategoryRows({
+                  parent: item,
+                  subcategories: (group.categories ?? []).filter(cat =>
+                    subcategoryIds.includes(cat.id),
+                  ),
+                  calculate: cat => calculateCategory(cat),
+                  showEmpty,
+                  balanceTypeOp,
+                  sortByOp,
+                }),
               };
             });
 

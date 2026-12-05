@@ -76,6 +76,16 @@ export class CustomReportPage {
     return this.pageContent.getByRole('checkbox', { name, exact: true });
   }
 
+  /** Checks only these categories in the sidebar's category list. */
+  async checkOnlyCategories(names: string[]) {
+    await this.pageContent
+      .getByRole('button', { name: 'Unselect All', exact: true })
+      .click();
+    for (const name of names) {
+      await this.getCategoryCheckbox(name).click();
+    }
+  }
+
   async selectMode(mode: 'total' | 'time') {
     switch (mode) {
       case 'total':

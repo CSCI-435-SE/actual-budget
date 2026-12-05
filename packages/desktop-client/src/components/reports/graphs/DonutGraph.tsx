@@ -18,6 +18,7 @@ import { FinancialText } from '#components/FinancialText';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { useRechartsAnimation } from '#components/reports/chart-theme';
 import { Container } from '#components/reports/Container';
+import { shadeColor } from '#components/reports/shadeColor';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useFormat } from '#hooks/useFormat';
@@ -63,41 +64,12 @@ const getDonutDimensions = (
 // Color helpers
 // ---------------------------------------------------------------------------
 
-const resolveCSSVariable = (color: string): string => {
-  if (!color.startsWith('var(')) return color;
-  const inner = color.slice(4, -1).trim();
-  const varName = inner.split(',')[0].trim();
-  return getComputedStyle(document.documentElement)
-    .getPropertyValue(varName)
-    .trim();
-};
-
-const hexToRgb = (hex: string) => {
-  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  return result
-    ? {
-        r: parseInt(result[1], 16),
-        g: parseInt(result[2], 16),
-        b: parseInt(result[3], 16),
-      }
-    : { r: 0, g: 0, b: 0 };
-};
-
-const shadeColor = (resolvedHex: string, percent: number): string => {
-  const { r, g, b } = hexToRgb(resolvedHex);
-  const adjust = (c: number) =>
-    Math.min(255, Math.max(0, Math.round(c + (255 - c) * percent)));
-  return `rgb(${adjust(r)}, ${adjust(g)}, ${adjust(b)})`;
-};
-
 const buildColorMap = (
   groupedData: GroupedEntity[],
   legend: LegendEntity[],
 ): Map<string, string> => {
   const legendById = new Map(
-    legend
-      .filter(l => l.id != null)
-      .map(l => [l.id, resolveCSSVariable(l.color)]),
+    legend.filter(l => l.id != null).map(l => [l.id, l.color]),
   );
 
   return groupedData.reduce((acc, group) => {

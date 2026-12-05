@@ -88,6 +88,61 @@ test.describe('Subcategories in reports', () => {
     expect(foodSpent).toBe(-4250 + keptSpent);
   });
 
+  test.describe('in the bar graphs', () => {
+    test.beforeEach(async () => {
+      // Ticking Food ticks Dining Out with it.
+      await reportPage.checkOnlyCategories(['Food']);
+      await expect(reportPage.getCategoryCheckbox('Dining Out')).toBeChecked();
+    });
+
+    test("splits a parent's bar into a segment per subcategory", async () => {
+      await reportPage.selectViz('Bar Graph');
+      await reportPage.showLegendButton.click();
+      await reportPage.showLabelsButton.click();
+      await expect(
+        page.locator('#custom-report-content').getByText('Dining Out', {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await page.mouse.move(0, 0);
+      await expect(page).toMatchThemeScreenshots();
+
+      // Food's own spending, then Dining Out on top of it
+      const segments = reportPage.pageContent.locator('.recharts-bar');
+      await segments.nth(1).locator('.recharts-bar-rectangle').hover();
+      const tooltip = page.locator('.recharts-tooltip-wrapper');
+      await expect(tooltip).toContainText('Dining Out');
+      await expect(tooltip).toContainText('Not in a subcategory');
+    });
+
+    test("opens only a subcategory's transactions from its segment", async () => {
+      await reportPage.selectViz('Bar Graph');
+      await reportPage.pageContent
+        .locator('.recharts-bar')
+        .nth(1)
+        .locator('.recharts-bar-rectangle')
+        .click();
+
+      await expect(page).toHaveURL(/\/accounts/);
+      const rows = page.getByTestId('transaction-table').getByTestId('row');
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText('Kroger');
+    });
+
+    test('stacks each subcategory next to its parent over time', async () => {
+      await reportPage.selectMode('time');
+      await reportPage.selectViz('Bar Graph');
+      await reportPage.showLegendButton.click();
+      await expect(
+        page.locator('#custom-report-content').getByText('Dining Out', {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await page.mouse.move(0, 0);
+      await expect(page).toMatchThemeScreenshots();
+    });
+  });
+
   test('ticks a parent together with its subcategories', async () => {
     const food = reportPage.getCategoryCheckbox('Food');
     const diningOut = reportPage.getCategoryCheckbox('Dining Out');
