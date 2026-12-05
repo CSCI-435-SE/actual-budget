@@ -27,6 +27,7 @@ import {
   getSubcategoryIdsByParent,
   hideSubcategoriesOfHiddenParents,
   isComplexCategoryCondition,
+  showsSubcategorySegments,
 } from './subcategories';
 
 vi.mock('@actual-app/core/platform/client/connection', () => ({
@@ -502,6 +503,16 @@ describe('segments of a parent category in the graphs', () => {
       'subcategory:restaurants': 15000,
       'unallocated:food': 5000,
     });
+  });
+
+  it('draws segments only for balance types whose segments add up', () => {
+    expect(showsSubcategorySegments('totalDebts')).toBe(true); // Payment
+    expect(showsSubcategorySegments('totalAssets')).toBe(true); // Deposit
+    expect(showsSubcategorySegments('totalBudgeted')).toBe(true);
+    // Net, Net Payment and Net Deposit keep a single solid bar
+    expect(showsSubcategorySegments('totalTotals')).toBe(false);
+    expect(showsSubcategorySegments('netDebts')).toBe(false);
+    expect(showsSubcategorySegments('netAssets')).toBe(false);
   });
 
   it('colors the segments in shades of the parent, its own amounts first', async () => {
