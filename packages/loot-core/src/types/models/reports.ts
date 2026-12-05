@@ -99,6 +99,13 @@ export type LegendEntity = {
   color: string;
   dataKey: string; // Uses id for unique data lookup when categories have same name
   uncategorizedId?: 'off_budget' | 'transfer' | 'other' | 'all';
+  // On a category that has subcategories: an entry for each segment of
+  // its bar, the category's own amounts first (in the category's color,
+  // marked isUnallocated), then each subcategory in a shade of it. The
+  // dataKey of each is the key its amounts are stored under in
+  // `intervalData`.
+  subcategories?: LegendEntity[];
+  isUnallocated?: boolean;
 };
 
 export type IntervalEntity = {
@@ -131,10 +138,13 @@ export type GroupedEntity = {
   // Only set by Budgeted reports; see DataEntity.totalSpent.
   totalSpent?: number;
   categories?: GroupedEntity[];
-  // On a category that has subcategories: a row for each of them, then
-  // one for what the category holds itself. The category's own amounts
-  // already include all of these, so they're for display only and must
-  // never be added into a total.
+  // On a category that has subcategories: a row for each checked one,
+  // then one for what the category holds itself (marked isUnallocated).
+  // Built by splitSubcategoryRows. Together they add up to the category's
+  // own amounts, which already include all of them, so they're for
+  // display only and must never be added into a total. In custom reports,
+  // each interval in `intervalData` of the report also holds every
+  // segment's amount under getSegmentKey(row); those are display-only too.
   subcategories?: GroupedEntity[];
   // Marks the row holding a parent category's own amounts, apart from
   // what its subcategories hold.

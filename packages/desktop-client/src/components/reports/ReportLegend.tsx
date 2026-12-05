@@ -1,20 +1,29 @@
-import React from 'react';
+import React, { Fragment } from 'react';
 
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import type { LegendEntity } from '@actual-app/core/types/models';
 
 import { LegendItem } from './LegendItem';
 import { ReportOptions } from './ReportOptions';
 
 type ReportLegendProps = {
-  legend?: Array<{ name: string; color: string }>;
+  legend?: LegendEntity[];
   groupBy: string;
   interval: string;
+  // Lists each parent's subcategories indented under it, for graphs that
+  // draw them as segments of the parent's bar.
+  showSubcategories?: boolean;
 };
 
-export function ReportLegend({ legend, groupBy, interval }: ReportLegendProps) {
+export function ReportLegend({
+  legend,
+  groupBy,
+  interval,
+  showSubcategories = false,
+}: ReportLegendProps) {
   return (
     <View
       style={{
@@ -40,12 +49,25 @@ export function ReportLegend({ legend, groupBy, interval }: ReportLegendProps) {
       <View>
         {legend &&
           legend.map(item => {
+            // The parent's own segment is drawn in the parent's color, so
+            // the parent's entry already stands for it.
+            const subcategories = showSubcategories
+              ? (item.subcategories ?? []).filter(
+                  subcategory => !subcategory.isUnallocated,
+                )
+              : [];
             return (
-              <LegendItem
-                key={item.name}
-                color={item.color}
-                label={item.name}
-              />
+              <Fragment key={item.dataKey || item.name}>
+                <LegendItem color={item.color} label={item.name} />
+                {subcategories.map(subcategory => (
+                  <LegendItem
+                    key={subcategory.dataKey}
+                    color={subcategory.color}
+                    label={subcategory.name}
+                    style={{ paddingTop: 0, paddingLeft: 30 }}
+                  />
+                ))}
+              </Fragment>
             );
           })}
       </View>
