@@ -10,6 +10,7 @@ import type {
   DataEntity,
   GroupedEntity,
   IntervalEntity,
+  LegendEntity,
   RuleConditionEntity,
 } from '@actual-app/core/types/models';
 import { css } from '@emotion/css';
@@ -30,6 +31,10 @@ import { FinancialText } from '#components/FinancialText';
 import { useRechartsAnimation } from '#components/reports/chart-theme';
 import { Container } from '#components/reports/Container';
 import { getCustomTick } from '#components/reports/getCustomTick';
+import {
+  getSegmentKey,
+  showsSubcategorySegments,
+} from '#components/reports/spreadsheets/subcategories';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useFormat } from '#hooks/useFormat';
@@ -39,6 +44,7 @@ import { usePrivacyMode } from '#hooks/usePrivacyMode';
 
 import { adjustTextSize } from './adjustTextSize';
 import { renderCustomLabel } from './renderCustomLabel';
+import { SegmentLabel } from './SegmentLabel';
 import { showActivity } from './showActivity';
 
 type PayloadChild = {
@@ -69,6 +75,7 @@ type CustomTooltipProps = {
   balanceTypeOp?: balanceTypeOpType;
   yAxis?: string;
   format: (value: unknown, type: FormatType) => string;
+  getSegments: (row: GroupedEntity) => LegendEntity[];
 };
 
 const CustomTooltip = ({
@@ -77,10 +84,24 @@ const CustomTooltip = ({
   balanceTypeOp,
   yAxis,
   format,
+  getSegments,
 }: CustomTooltipProps) => {
   const { t } = useTranslation();
 
   if (active && payload && payload.length) {
+    const row = payload[0].payload as unknown as GroupedEntity;
+    // From the top of the bar down, like the bar itself.
+    const segments = getSegments(row)
+      .map(segment => ({
+        segment,
+        amount:
+          row.subcategories?.find(s => getSegmentKey(s) === segment.dataKey)?.[
+            balanceTypeOp
+          ] ?? 0,
+      }))
+      .filter(({ amount }) => amount !== 0)
+      .reverse();
+
     return (
       <div
         className={css({
@@ -97,6 +118,21 @@ const CustomTooltip = ({
           <div style={{ marginBottom: 10 }}>
             <strong>{payload[0].payload[yAxis]}</strong>
           </div>
+          {segments.length > 0 && (
+            <div style={{ lineHeight: 1.5, marginBottom: 5 }}>
+              {segments.map(({ segment, amount }) => (
+                <AlignedText
+                  key={segment.dataKey}
+                  left={
+                    <SegmentLabel name={segment.name} color={segment.color} />
+                  }
+                  right={
+                    <FinancialText>{format(amount, 'financial')}</FinancialText>
+                  }
+                />
+              ))}
+            </div>
+          )}
           <div style={{ lineHeight: 1.5 }}>
             {['totalAssets', 'totalTotals', 'totalBudgeted'].includes(
               balanceTypeOp,
@@ -248,6 +284,66 @@ export function BarGraph({
 
   const leftMargin = Math.abs(largestValue) > 1000000 ? 20 : 0;
 
+  // Split by category, a parent's bar is stacked from its own amounts and
+  // each of its checked subcategories', in the colors calculateLegend gave
+  // them. The legend lines up with the rows of `data.data`.
+  const legend = data.legend ?? [];
+  const showSegments =
+    groupBy === 'Category' &&
+    showsSubcategorySegments(balanceTypeOp) &&
+    legend.some(entry => entry.subcategories?.length);
+  const isSplit = (row: GroupedEntity) =>
+    showSegments && (row.subcategories?.length ?? 0) > 0;
+  const getSegments = (row: GroupedEntity): LegendEntity[] =>
+    isSplit(row)
+      ? (legend.find(entry => entry.id === row.id)?.subcategories ?? [])
+      : [];
+  const getSegmentVal = (row: GroupedEntity, segmentKey: string) => {
+    const segment = row.subcategories?.find(
+      s => getSegmentKey(s) === segmentKey,
+    );
+    return segment ? getVal(segment) : 0;
+  };
+  // Every subcategory gets a series of its own, only ever filled in on its
+  // parent's row. They follow the order of the legend, so each parent's
+  // segments are stacked in the same order as its legend entries.
+  const subcategorySegments = showSegments
+    ? legend.flatMap(entry =>
+        (entry.subcategories ?? []).filter(segment => !segment.isUnallocated),
+      )
+    : [];
+  // A thin line in the page's color keeps neighboring shades apart.
+  const segmentDivider = { stroke: theme.pageBackground, strokeWidth: 1 };
+
+  const openActivity = (
+    id: string,
+    uncategorizedId: ReportDrilldownPayload['uncategorizedId'],
+    includeSubcategories = true,
+  ) =>
+    ((compact && showTooltip) || !compact) &&
+    groupBy !== 'Interval' &&
+    showActivity({
+      navigate,
+      categories,
+      accounts,
+      balanceTypeOp,
+      filters,
+      showHiddenCategories,
+      showOffBudget,
+      type: 'totals',
+      startDate: data.startDate,
+      endDate: data.endDate,
+      field: groupBy.toLowerCase(),
+      id,
+      uncategorizedId,
+      includeSubcategories,
+    });
+
+  const barPointerProps = {
+    onMouseLeave: () => setPointer(''),
+    onMouseEnter: () => groupBy !== 'Interval' && setPointer('pointer'),
+  };
+
   return (
     <Container
       style={{
@@ -281,6 +377,7 @@ export function BarGraph({
                       balanceTypeOp={balanceTypeOp}
                       yAxis={yAxis}
                       format={format}
+                      getSegments={getSegments}
                     />
                   }
                   isAnimationActive={false}
@@ -310,55 +407,79 @@ export function BarGraph({
                 />
               )}
               {!compact && <ReferenceLine y={0} stroke={theme.pageTextLight} />}
+              {/* A split parent's own amounts, at the bottom of its bar */}
               <Bar
-                dataKey={val => getVal(val)}
+                dataKey={val =>
+                  isSplit(val)
+                    ? getSegmentVal(
+                        val,
+                        getSegmentKey({ id: val.id, isUnallocated: true }),
+                      )
+                    : getVal(val)
+                }
                 stackId="a"
                 {...animationProps}
-                onMouseLeave={() => setPointer('')}
-                onMouseEnter={() =>
-                  groupBy !== 'Interval' && setPointer('pointer')
-                }
+                {...barPointerProps}
                 onClick={item => {
                   const itemPayload = hasUncategorizedId(item.payload)
                     ? item.payload
                     : undefined;
 
-                  return (
-                    ((compact && showTooltip) || !compact) &&
-                    groupBy !== 'Interval' &&
-                    showActivity({
-                      navigate,
-                      categories,
-                      accounts,
-                      balanceTypeOp,
-                      filters,
-                      showHiddenCategories,
-                      showOffBudget,
-                      type: 'totals',
-                      startDate: data.startDate,
-                      endDate: data.endDate,
-                      field: groupBy.toLowerCase(),
-                      id: item.id,
-                      uncategorizedId: itemPayload?.uncategorizedId,
-                    })
+                  // Only the parent's own transactions, not its
+                  // subcategories', which have segments of their own.
+                  return openActivity(
+                    item.id,
+                    itemPayload?.uncategorizedId,
+                    !isSplit(item.payload),
                   );
                 }}
                 shape={(props: BarShapeProps) => (
                   <Rectangle
                     {...props}
-                    fill={
-                      data.legend[props.index]?.color ?? props.fill ?? undefined
-                    }
+                    fill={legend[props.index]?.color ?? props.fill ?? undefined}
+                    {...(isSplit(props.payload) && segmentDivider)}
                   />
                 )}
               >
-                {viewLabels && !compact && (
+                {viewLabels && !compact && !showSegments && (
                   <LabelList
                     dataKey={val => getVal(val)}
                     content={e => customLabel(e, balanceTypeOp, format)}
                   />
                 )}
               </Bar>
+              {subcategorySegments.map(segment => (
+                <Bar
+                  key={segment.dataKey}
+                  name={segment.name}
+                  dataKey={val => getSegmentVal(val, segment.dataKey)}
+                  stackId="a"
+                  fill={segment.color}
+                  {...segmentDivider}
+                  {...animationProps}
+                  {...barPointerProps}
+                  onClick={() => openActivity(segment.id, undefined)}
+                />
+              ))}
+              {/* The total of a split bar is labeled once, above the whole
+                  bar: a hidden copy of the bar on an axis of its own carries
+                  the label without drawing anything. */}
+              {viewLabels && !compact && showSegments && (
+                <XAxis xAxisId="totals" dataKey={yAxis} hide />
+              )}
+              {viewLabels && !compact && showSegments && (
+                <Bar
+                  xAxisId="totals"
+                  dataKey={val => getVal(val)}
+                  {...animationProps}
+                  shape={() => <g />}
+                >
+                  <LabelList
+                    dataKey={val => getVal(val)}
+                    content={e => customLabel(e, balanceTypeOp, format)}
+                  />
+                </Bar>
+              )}
             </BarChart>
           </div>
         )
