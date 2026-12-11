@@ -86,6 +86,19 @@ export class CustomReportPage {
     }
   }
 
+  /** Saves the report under `name`, which adds it to the dashboard. */
+  async saveNewReport(name: string) {
+    await this.pageContent
+      .getByRole('button', { name: 'Unsaved report' })
+      .click();
+    await this.page.getByRole('button', { name: 'Save new report' }).click();
+    await this.page.getByLabel('Report Name').fill(name);
+    await this.page.getByRole('button', { name: 'Add', exact: true }).click();
+    await this.pageContent
+      .getByRole('button', { name })
+      .waitFor({ state: 'visible' });
+  }
+
   async selectMode(mode: 'total' | 'time') {
     switch (mode) {
       case 'total':

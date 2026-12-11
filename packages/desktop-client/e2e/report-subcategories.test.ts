@@ -113,6 +113,52 @@ test.describe('Subcategories in reports', () => {
       const tooltip = page.locator('.recharts-tooltip-wrapper');
       await expect(tooltip).toContainText('Dining Out');
       await expect(tooltip).toContainText('Not in a subcategory');
+      // Then the bar's total: 45.00 of Food's own plus Dining Out's 42.50
+      await expect(tooltip).toContainText('Debts:');
+      await expect(tooltip).toContainText('87.50');
+    });
+
+    test("opens only the parent's own transactions from its segment", async () => {
+      await reportPage.selectViz('Bar Graph');
+      await reportPage.pageContent
+        .locator('.recharts-bar')
+        .first()
+        .locator('.recharts-bar-rectangle')
+        .click();
+
+      await expect(page).toHaveURL(/\/accounts/);
+      const rows = page.getByTestId('transaction-table').getByTestId('row');
+      await expect(rows.first()).toContainText('Food');
+      await expect(rows.filter({ hasText: 'Dining Out' })).toHaveCount(0);
+      await expect(rows.filter({ hasText: 'Kroger' })).toHaveCount(0);
+    });
+
+    test('shows the segments in a dashboard widget', async () => {
+      await reportPage.selectViz('Bar Graph');
+      await reportPage.saveNewReport('Food with Dining Out');
+
+      const reportsPage = await navigation.goToReportsPage();
+      await reportsPage.waitToLoad();
+      const widget = reportsPage.pageContent
+        .getByRole('button')
+        .filter({ hasText: 'Food with Dining Out' });
+      // New widgets go at the bottom, and cards are only drawn once
+      // they're scrolled into view.
+      await page.mouse.move(700, 400);
+      await expect(async () => {
+        await page.mouse.wheel(0, 1000);
+        await expect(widget).toBeVisible({ timeout: 1000 });
+      }).toPass();
+
+      // Food's own segment in Food's color, Dining Out in a shade of it
+      const getFills = () =>
+        widget
+          .locator('.recharts-bar-rectangle path')
+          .evaluateAll(paths => paths.map(path => path.getAttribute('fill')));
+      await expect.poll(async () => new Set(await getFills()).size).toBe(2);
+      expect(
+        (await getFills()).some(fill => fill?.startsWith('color-mix(')),
+      ).toBe(true);
     });
 
     test("opens only a subcategory's transactions from its segment", async () => {
