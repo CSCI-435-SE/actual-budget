@@ -76,7 +76,7 @@ describe('compileAndRunQuery', () => {
     const account = await db.insertAccount({ name: 'bank' });
     await db.insertTransaction({ id: 't1', date: '2020-01-01', account });
     await db.insertTransaction({ id: 't2', date: '2020-01-02', account });
-    await db.runQuery(
+    db.runQuery(
       `INSERT INTO transaction_attachments
          (id, transaction_id, file_name, mime_type, size, storage, created_at, tombstone)
          VALUES ('a1', 't1', 'r.pdf', 'application/pdf', 1, 'local', 0, 0)`,

@@ -165,9 +165,11 @@ describe('ExportAttachmentsModal', () => {
 
   it('closes only once when cancelled while the zip is being saved', async () => {
     listForExport.mockResolvedValue({ entries: [makeEntry({})] });
-    let finishSave: () => void = () => {};
-    saveFile.mockImplementation(
-      () => new Promise<void>(resolve => (finishSave = resolve)),
+    let finishSave: (() => void) | undefined;
+    saveFile.mockReturnValue(
+      new Promise<void>(resolve => {
+        finishSave = resolve;
+      }),
     );
     renderModal();
 
@@ -175,7 +177,7 @@ describe('ExportAttachmentsModal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(modalsSlice.popModal).toHaveBeenCalledTimes(1);
 
-    finishSave();
+    finishSave?.();
     await waitFor(() =>
       expect(notifications()).toEqual([
         expect.objectContaining({ message: 'Exported 1 attachments.' }),
