@@ -670,6 +670,24 @@ class AccountInternal extends PureComponent<
     );
   };
 
+  onExportAttachments = (accountName: string) => {
+    // The current query includes the filters (not the search text, like
+    // the CSV export), so this exports the filtered transactions'
+    // attachments
+    const query = this.currentQuery.serialize();
+    this.props.dispatch(
+      pushModal({
+        modal: {
+          name: 'export-attachments',
+          options: {
+            getQuery: () => query,
+            name: accountName,
+          },
+        },
+      }),
+    );
+  };
+
   onTransactionsChange = (updatedTransaction: TransactionEntity) => {
     // Apply changes to pagedQuery data optimistically. Set the flag so that
     // onData skips the expensive aggregate DB queries for this update.
@@ -819,6 +837,7 @@ class AccountInternal extends PureComponent<
       | 'close'
       | 'reopen'
       | 'export'
+      | 'export-attachments'
       | 'remove-sorting'
       | 'toggle-reconciled'
       | 'toggle-net-worth-chart'
@@ -880,6 +899,9 @@ class AccountInternal extends PureComponent<
       case 'export':
         const accountName = this.getAccountTitle(account, accountId);
         void this.onExport(accountName);
+        break;
+      case 'export-attachments':
+        this.onExportAttachments(this.getAccountTitle(account, accountId));
         break;
       case 'remove-sorting': {
         this.setState({ sort: null }, () => {

@@ -85,6 +85,7 @@ const FIELD_INFO = {
   saved: { type: 'saved' },
   transfer: { type: 'boolean' },
   parent: { type: 'boolean' },
+  has_attachment: { type: 'boolean' },
 } as const satisfies FieldInfoConstraint;
 
 const fieldInfo: FieldInfoConstraint = FIELD_INFO;

@@ -22,7 +22,8 @@ afterEach(() => {
 });
 
 const tableSchema = schema.transactions;
-const fields = Object.keys(tableSchema);
+// Fields starting with `_` are computed by the views and aren't columns
+const fields = Object.keys(tableSchema).filter(field => !field.startsWith('_'));
 
 function toInternalField(publicField) {
   return schemaConfig.views.transactions.fields[publicField];

@@ -826,6 +826,100 @@ describe('Transaction rules', () => {
     expect(transactions.map(t => t.id)).toEqual(['2']);
   });
 
+  test('transactions can be filtered by whether they have an attachment', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+    const categoryGroupId = await db.insertCategoryGroup({ name: 'general' });
+    const work = await db.insertCategory({
+      name: 'work',
+      cat_group: categoryGroupId,
+    });
+
+    await db.insertTransaction({
+      id: '1',
+      date: '2020-10-01',
+      account,
+      amount: 1,
+      category: work,
+    });
+    await db.insertTransaction({
+      id: '2',
+      date: '2020-10-02',
+      account,
+      amount: 2,
+      category: work,
+    });
+    await db.insertTransaction({
+      id: '3',
+      date: '2020-10-03',
+      account,
+      amount: 3,
+    });
+    await db.insertTransaction({
+      id: '4',
+      date: '2020-10-04',
+      account,
+      amount: 4,
+    });
+    // A split: attachments are stored on the parent, so the child counts too
+    await db.insertTransaction({
+      id: '5',
+      date: '2020-10-05',
+      account,
+      amount: 5,
+      is_parent: true,
+    });
+    await db.insertTransaction({
+      id: '5-child',
+      date: '2020-10-05',
+      account,
+      amount: 5,
+      is_child: true,
+      parent_id: '5',
+    });
+
+    const addAttachment = (id: string, transactionId: string, tombstone = 0) =>
+      db.runQuery(
+        `INSERT INTO transaction_attachments
+           (id, transaction_id, file_name, mime_type, size, storage, created_at, tombstone)
+           VALUES (?, ?, 'receipt.pdf', 'application/pdf', 1, 'local', 0, ?)`,
+        [id, transactionId, tombstone],
+      );
+    addAttachment('a1', '1');
+    addAttachment('a3', '3');
+    // A removed attachment doesn't count
+    addAttachment('a4', '4', 1);
+    addAttachment('a5', '5');
+
+    const ids = async conds =>
+      (await getMatchingTransactions(conds)).map(t => t.id).sort();
+
+    expect(
+      await ids([{ field: 'has_attachment', op: 'is', value: true }]),
+    ).toEqual(['1', '3', '5-child']);
+    expect(
+      await ids([{ field: 'has_attachment', op: 'is', value: false }]),
+    ).toEqual(['2', '4']);
+    expect(
+      await ids([
+        { field: 'has_attachment', op: 'is', value: true },
+        { field: 'category', op: 'is', value: work },
+      ]),
+    ).toEqual(['1']);
+  });
+
+  test('has_attachment condition is valid in a saved filter', () => {
+    expect(() =>
+      makeRule({
+        id: 'filter',
+        stage: null,
+        conditionsOp: 'and',
+        conditions: [{ field: 'has_attachment', op: 'is', value: true }],
+        actions: [],
+      }),
+    ).not.toThrow();
+  });
+
   test('and sub expression builds $and condition', async () => {
     const conds = [{ field: 'category', op: 'is', value: null }];
     const { filters } = conditionsToAQL(conds);

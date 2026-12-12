@@ -42,7 +42,7 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
 import { usePayees } from '#hooks/usePayees';
 import { useTransactionFilters } from '#hooks/useTransactionFilters';
-import { mapField } from '#util/rule';
+import { friendlyBooleanFilter, mapField } from '#util/rule';
 
 import { CompactFiltersButton } from './CompactFiltersButton';
 import { FiltersButton } from './FiltersButton';
@@ -76,6 +76,7 @@ const filterFields = [
   'cleared',
   'reconciled',
   'transfer',
+  'has_attachment',
 ].map(field => [field, mapField(field)]);
 
 type ConfigureFieldProps<T extends RuleConditionEntity> =
@@ -402,6 +403,7 @@ function ConfigureField<T extends RuleConditionEntity>({
             <OpButton
               key="true"
               op="true"
+              label={friendlyBooleanFilter(field, true) ?? undefined}
               isSelected={value === true}
               onPress={() => {
                 dispatch({ type: 'set-op', op: 'is' });
@@ -411,6 +413,7 @@ function ConfigureField<T extends RuleConditionEntity>({
             <OpButton
               key="false"
               op="false"
+              label={friendlyBooleanFilter(field, false) ?? undefined}
               isSelected={value === false}
               onPress={() => {
                 dispatch({ type: 'set-op', op: 'is' });

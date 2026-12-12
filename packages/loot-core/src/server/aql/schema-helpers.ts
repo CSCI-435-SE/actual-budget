@@ -206,6 +206,9 @@ export function convertFromSelect(schema, schemaConfig, table, obj) {
   for (let i = 0; i < fields.length; i++) {
     const fieldName = fields[i];
     const fieldDesc = tableSchema[fieldName];
+    if (fieldDesc.excludeFromStar) {
+      continue;
+    }
 
     result[fieldName] = convertOutputType(obj[fieldName], fieldDesc.type);
   }

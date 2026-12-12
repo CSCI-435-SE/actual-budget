@@ -1,4 +1,5 @@
 import { send } from '@actual-app/core/platform/client/connection';
+import type { QueryState } from '@actual-app/core/shared/query';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { File } from '@actual-app/core/types/file';
 import type {
@@ -366,6 +367,7 @@ export type Modal =
         onReconcile?: () => void;
         onToggleRunningBalance?: () => void;
         onToggleReconciled?: () => void;
+        onExportAttachments?: () => void;
       };
     }
   | {
@@ -592,6 +594,17 @@ export type Modal =
       name: 'attachment-viewer';
       options: {
         attachment: TransactionAttachmentEntity;
+      };
+    }
+  | {
+      name: 'export-attachments';
+      options: {
+        // The query of the transactions whose attachments to export: the
+        // list the user is looking at, filters included. A function because
+        // the store's modal options can't hold a read-only query state.
+        getQuery: () => QueryState;
+        // Used for the zip's file name, e.g. the account name
+        name?: string;
       };
     }
   | {

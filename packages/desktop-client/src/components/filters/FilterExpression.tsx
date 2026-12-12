@@ -11,7 +11,7 @@ import { View } from '@actual-app/components/view';
 import type { RuleConditionEntity } from '@actual-app/core/types/models';
 
 import { Value } from '#components/rules/Value';
-import { friendlyOp, mapField } from '#util/rule';
+import { friendlyBooleanFilter, friendlyOp, mapField } from '#util/rule';
 
 import { FilterEditor } from './FiltersMenu';
 import { subfieldFromFilter } from './subfieldFromFilter';
@@ -44,6 +44,8 @@ export function FilterExpression<T extends RuleConditionEntity>({
   const triggerRef = useRef(null);
 
   const field = subfieldFromFilter({ field: originalField, value });
+  const booleanLabel =
+    typeof value === 'boolean' ? friendlyBooleanFilter(field, value) : null;
 
   return (
     <View
@@ -79,6 +81,10 @@ export function FilterExpression<T extends RuleConditionEntity>({
         >
           {customName ? (
             <Text style={{ color: theme.pageTextPositive }}>{customName}</Text>
+          ) : booleanLabel != null ? (
+            <Text style={{ color: theme.pageTextPositive }}>
+              {booleanLabel}
+            </Text>
           ) : (
             <>
               <Text style={{ color: theme.pageTextPositive }}>

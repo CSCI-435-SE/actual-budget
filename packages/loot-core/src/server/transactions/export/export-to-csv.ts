@@ -2,6 +2,7 @@
 import { stringify as csvStringify } from 'csv-stringify/sync';
 
 import { aqlQuery } from '#server/aql';
+import { attachmentsOfTransactions } from '#server/attachments/export';
 import { integerToAmount } from '#shared/util';
 
 const FORMULA_TRIGGERS = /^[=+\-@\t\r]/;
@@ -13,6 +14,34 @@ const csvStringifyOptions = {
       FORMULA_TRIGGERS.test(value) ? "'" + value : value,
   },
 };
+
+// The attachment file names of each transaction, joined with `; `. A split's
+// attachments are stored on its parent, so a child row shows them only when
+// its parent isn't part of the export.
+async function attachmentNamesByRow(
+  rows: Array<{ id?: string; isChild?: boolean; parentId?: string | null }>,
+): Promise<Array<string>> {
+  const exportedIds = new Set(rows.map(row => row.id).filter(Boolean));
+  const ownerIds = rows.map(row => {
+    if (!row.isChild) {
+      return row.id ?? null;
+    }
+    return row.parentId && !exportedIds.has(row.parentId) ? row.parentId : null;
+  });
+
+  const ids = [...new Set(ownerIds.filter(Boolean))];
+  if (ids.length === 0) {
+    return rows.map(() => '');
+  }
+
+  const names = new Map<string, string[]>();
+  for (const attachment of await attachmentsOfTransactions(ids)) {
+    const list = names.get(attachment.transaction_id) ?? [];
+    list.push(attachment.file_name);
+    names.set(attachment.transaction_id, list);
+  }
+  return ownerIds.map(id => (id ? (names.get(id) ?? []).join('; ') : ''));
+}
 
 export async function exportToCSV(
   transactions,
@@ -41,17 +70,19 @@ export async function exportToCSV(
     return reduced;
   }, {});
 
+  const attachmentNames = await attachmentNamesByRow(
+    transactions.map(({ id, is_child, parent_id }) => ({
+      id,
+      isChild: !!is_child,
+      parentId: parent_id,
+    })),
+  );
+
   const transactionsForExport = transactions.map(
-    ({
-      account,
-      date,
-      payee,
-      notes,
-      category,
-      amount,
-      cleared,
-      reconciled,
-    }) => ({
+    (
+      { account, date, payee, notes, category, amount, cleared, reconciled },
+      index,
+    ) => ({
       Account: accountNamesById[account],
       Date: date,
       Payee: payeeNamesById[payee],
@@ -60,6 +91,7 @@ export async function exportToCSV(
       Amount: amount == null ? 0 : integerToAmount(amount),
       Cleared: cleared,
       Reconciled: reconciled,
+      Attachments: attachmentNames[index],
     }),
   );
 
@@ -102,8 +134,16 @@ export async function exportQueryToCSV(query) {
     }
   }
 
+  const attachmentNames = await attachmentNamesByRow(
+    transactions.map(trans => ({
+      id: trans.Id,
+      isChild: !!trans.IsChild,
+      parentId: trans.ParentId,
+    })),
+  );
+
   // map final properties for export and grab the child count for splits from their parent transaction
-  const transactionsForExport = transactions.map(trans => {
+  const transactionsForExport = transactions.map((trans, index) => {
     return {
       Account: trans.Account,
       Date: trans.Date,
@@ -135,6 +175,7 @@ export async function exportQueryToCSV(query) {
           : trans.Cleared === true
             ? 'Cleared'
             : 'Not cleared',
+      Attachments: attachmentNames[index],
     };
   });
 

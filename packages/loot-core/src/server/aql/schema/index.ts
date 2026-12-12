@@ -54,6 +54,11 @@ export const schema = {
     tombstone: f('boolean'),
     schedule: f('id', { ref: 'schedules' }),
     raw_synced_data: f('string'),
+    // Computed in `v_transactions_internal`: whether the transaction (or,
+    // for a split child, its parent) has an attachment on this device.
+    // Only for filtering: it depends on the device, so `select('*')` leaves
+    // it out and it never reaches the API or the UI's transaction objects.
+    _has_attachment: f('boolean', { excludeFromStar: true }),
     // subtransactions is a special field added if the table has the
     // `splits: grouped` option
   },
@@ -405,6 +410,12 @@ export const schemaConfig: SchemaConfig = {
           category: `CASE WHEN _.isParent = 1 THEN NULL ELSE cm.transferId END`,
           amount: `IFNULL(_.amount, 0)`,
           parent_id: 'CASE WHEN _.isChild = 0 THEN NULL ELSE _.parent_id END',
+          // Attachments on a split are stored on its parent
+          _has_attachment: `EXISTS (
+            SELECT 1 FROM transaction_attachments ta
+            WHERE ta.tombstone = 0 AND ta.transaction_id =
+              CASE WHEN _.isChild = 1 THEN _.parent_id ELSE _.id END
+          )`,
         });
 
         return `

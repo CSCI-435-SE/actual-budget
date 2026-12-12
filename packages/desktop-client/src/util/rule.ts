@@ -71,8 +71,24 @@ export function mapField(field, opts?) {
       return t('reconciled');
     case 'transfer':
       return t('transfer');
+    case 'has_attachment':
+      return t('attachment');
     default:
       return field;
+  }
+}
+
+// Fields whose boolean filter reads as a phrase on its own (e.g. "has
+// attachment") rather than "<field> is true".
+export function friendlyBooleanFilter(
+  field: string,
+  value: boolean,
+): string | null {
+  switch (field) {
+    case 'has_attachment':
+      return value ? t('has attachment') : t('has no attachment');
+    default:
+      return null;
   }
 }
 

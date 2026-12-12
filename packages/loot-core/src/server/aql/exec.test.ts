@@ -72,6 +72,43 @@ async function insertTransactions(repeatTimes = 1) {
 }
 
 describe('compileAndRunQuery', () => {
+  it('leaves fields marked excludeFromStar out of select *, but can filter on them', async () => {
+    const account = await db.insertAccount({ name: 'bank' });
+    await db.insertTransaction({ id: 't1', date: '2020-01-01', account });
+    await db.insertTransaction({ id: 't2', date: '2020-01-02', account });
+    await db.runQuery(
+      `INSERT INTO transaction_attachments
+         (id, transaction_id, file_name, mime_type, size, storage, created_at, tombstone)
+         VALUES ('a1', 't1', 'r.pdf', 'application/pdf', 1, 'local', 0, 0)`,
+    );
+
+    const { data: all } = await compileAndRunAqlQuery(
+      q('transactions').select('*').serialize(),
+    );
+    expect(all).toHaveLength(2);
+    for (const row of all) {
+      expect(row).not.toHaveProperty('_has_attachment');
+    }
+
+    const { data: withAttachment } = await compileAndRunAqlQuery(
+      q('transactions')
+        .filter({ _has_attachment: true })
+        .select('*')
+        .serialize(),
+    );
+    expect(withAttachment.map(t => t.id)).toEqual(['t1']);
+    expect(withAttachment[0]).not.toHaveProperty('_has_attachment');
+
+    // Still available when asked for by name
+    const { data: named } = await compileAndRunAqlQuery(
+      q('transactions')
+        .filter({ id: 't1' })
+        .select(['id', '_has_attachment'])
+        .serialize(),
+    );
+    expect(named).toEqual([{ id: 't1', _has_attachment: true }]);
+  });
+
   it('converts output types', async () => {
     await insertTransactions();
 

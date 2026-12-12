@@ -16,6 +16,7 @@ import {
   transactionAttachmentsQuery,
 } from '#shared/attachments';
 import type { TransactionAttachmentCount } from '#shared/attachments';
+import { q } from '#shared/query';
 import type { TransactionAttachmentEntity } from '#types/models';
 
 import { app, moveAttachments } from './app';
@@ -38,6 +39,7 @@ const removeAttachment = app.handlers['attachment-remove'];
 const listAttachments = app.handlers['attachment-list'];
 const readAttachment = app.handlers['attachment-read'];
 const restoreAttachment = app.handlers['attachment-restore'];
+const listForExport = app.handlers['attachments-export-list'];
 
 let documentDir: string;
 
@@ -745,5 +747,75 @@ describe('moveAttachments', () => {
     await moveAttachments('plain', 'parent');
 
     expect(syncEvents()).toEqual([]);
+  });
+});
+
+describe('attachments-export-list', () => {
+  async function list(query = q('transactions')) {
+    const result = await listForExport({ query: query.serialize() });
+    if (!('entries' in result)) {
+      throw new Error('list failed');
+    }
+    return result.entries;
+  }
+
+  it('lists the attachments of the matching transactions with unique names', async () => {
+    const first = await add('plain');
+    const second = await add('plain');
+
+    expect(await list()).toEqual([
+      expect.objectContaining({
+        attachmentId: first.id,
+        transactionId: 'plain',
+        exportName: '2026-11-13_no-payee_-10.00_receipt.pdf',
+        originalName: 'receipt.pdf',
+        account: 'Checking',
+        amount: -1000,
+        date: '2026-11-13',
+      }),
+      expect.objectContaining({
+        attachmentId: second.id,
+        exportName: '2026-11-13_no-payee_-10.00_receipt_2.pdf',
+      }),
+    ]);
+  });
+
+  it('respects the query filter', async () => {
+    await add('plain');
+    const onParent = await add('parent');
+
+    const entries = await list(
+      q('transactions').filter({ amount: { $lt: -2000 } }),
+    );
+    expect(entries.map(e => e.attachmentId)).toEqual([onParent.id]);
+  });
+
+  it('lists a split once, under its parent, when only the child matches', async () => {
+    const attachment = await add('child');
+
+    const entries = await list(q('transactions').filter({ id: 'child' }));
+    expect(entries).toEqual([
+      expect.objectContaining({
+        attachmentId: attachment.id,
+        transactionId: 'parent',
+        amount: -3000,
+      }),
+    ]);
+    expect(await list()).toHaveLength(1);
+  });
+
+  it('leaves out removed attachments', async () => {
+    const attachment = await add('plain');
+    await removeAttachment({ id: attachment.id });
+
+    expect(await list()).toEqual([]);
+  });
+
+  it('returns an empty list when nothing matches', async () => {
+    await add('plain');
+
+    expect(
+      await list(q('transactions').filter({ amount: { $gt: 0 } })),
+    ).toEqual([]);
   });
 });

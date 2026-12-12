@@ -23,6 +23,7 @@ import {
   openAccountCloseModal,
   pushModal,
 } from '#modals/modalsSlice';
+import * as queries from '#queries';
 import { useDispatch, useSelector } from '#redux';
 
 import { AccountTransactions } from './AccountTransactions';
@@ -190,6 +191,21 @@ function AccountHeader({ account }: { readonly account: AccountEntity }) {
     );
   }, [hideReconciled, setHideReconciled, dispatch]);
 
+  const onExportAttachments = useCallback(() => {
+    dispatch(collapseModals({ rootModalName: 'account-menu' }));
+    dispatch(
+      pushModal({
+        modal: {
+          name: 'export-attachments',
+          options: {
+            getQuery: () => queries.transactions(account.id).serialize(),
+            name: account.name,
+          },
+        },
+      }),
+    );
+  }, [account.id, account.name, dispatch]);
+
   const onClick = useCallback(() => {
     dispatch(
       pushModal({
@@ -204,11 +220,13 @@ function AccountHeader({ account }: { readonly account: AccountEntity }) {
             onReconcile,
             onToggleRunningBalance,
             onToggleReconciled,
+            onExportAttachments,
           },
         },
       }),
     );
   }, [
+    onExportAttachments,
     account.id,
     dispatch,
     onCloseAccount,

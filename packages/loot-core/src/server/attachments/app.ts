@@ -13,6 +13,9 @@ import {
   validateAttachment,
 } from '#shared/attachments';
 import type { AttachmentValidationError } from '#shared/attachments';
+import type { AttachmentExportEntry } from '#shared/attachments-export';
+import { Query } from '#shared/query';
+import type { QueryState } from '#shared/query';
 import type {
   AttachmentMimeType,
   TransactionAttachmentEntity,
@@ -20,6 +23,7 @@ import type {
 
 import { cleanUpAttachments } from './cleanup';
 import type { AttachmentCleanupResult } from './cleanup';
+import { listAttachmentsForExport } from './export';
 import {
   hasAttachmentFile,
   readAttachmentFile,
@@ -64,6 +68,7 @@ export type AttachmentHandlers = {
   'attachment-list': typeof listAttachments;
   'attachment-read': typeof readAttachment;
   'attachments-cleanup': typeof runCleanup;
+  'attachments-export-list': typeof listForExport;
 };
 
 export const app = createApp<AttachmentHandlers>();
@@ -73,6 +78,23 @@ app.method('attachment-restore', restoreAttachment);
 app.method('attachment-list', listAttachments);
 app.method('attachment-read', readAttachment);
 app.method('attachments-cleanup', runCleanup);
+app.method('attachments-export-list', listForExport);
+
+// The attachments of the transactions a query matches (the list the user is
+// looking at), for exporting them as one zip. The UI then reads each file
+// with `attachment-read`.
+async function listForExport({
+  query,
+}: {
+  query: QueryState;
+}): Promise<
+  { entries: AttachmentExportEntry[] } | { error: { reason: 'no-budget' } }
+> {
+  if (getBudgetId() == null) {
+    return { error: { reason: 'no-budget' } };
+  }
+  return { entries: await listAttachmentsForExport(new Query(query)) };
+}
 
 // Cleanup also runs on its own after a budget opens (see `loadBudget`)
 async function runCleanup(): Promise<

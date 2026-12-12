@@ -882,7 +882,10 @@ function expandStar(state, expr) {
     throw new Error(`Table "${pathInfo.tableName}" does not exist`);
   }
 
-  return Object.keys(table).map(field => (path ? `${path}.${field}` : field));
+  // Fields marked `excludeFromStar` are returned only when selected by name
+  return Object.keys(table)
+    .filter(field => !table[field].excludeFromStar)
+    .map(field => (path ? `${path}.${field}` : field));
 }
 
 const compileSelect = saveStack(

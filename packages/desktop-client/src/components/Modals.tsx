@@ -12,6 +12,7 @@ import { closeModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
 import { AttachmentViewerModal } from './attachments/AttachmentViewerModal';
+import { ExportAttachmentsModal } from './attachments/ExportAttachmentsModal';
 import { TransactionAttachmentsModal } from './attachments/TransactionAttachmentsModal';
 import { EditSyncAccount } from './banksync/EditSyncAccount';
 import { AccountAutocompleteModal } from './modals/AccountAutocompleteModal';
@@ -163,6 +164,9 @@ export function Modals() {
 
         case 'attachment-viewer':
           return <AttachmentViewerModal key={key} {...modal.options} />;
+
+        case 'export-attachments':
+          return <ExportAttachmentsModal key={key} {...modal.options} />;
 
         case 'transaction-attachments':
           return <TransactionAttachmentsModal key={key} {...modal.options} />;

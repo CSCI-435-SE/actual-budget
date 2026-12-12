@@ -27,6 +27,7 @@ export type FieldValueTypes = {
   saved: string;
   transfer: boolean;
   parent: boolean;
+  has_attachment: boolean;
   cleared: boolean;
   reconciled: boolean;
 };
@@ -128,7 +129,8 @@ export type RuleConditionEntity =
   | BaseConditionEntity<'saved', 'is'>
   | BaseConditionEntity<'cleared', 'is'>
   | BaseConditionEntity<'reconciled', 'is'>
-  | BaseConditionEntity<'transfer', 'is'>;
+  | BaseConditionEntity<'transfer', 'is'>
+  | BaseConditionEntity<'has_attachment', 'is'>;
 
 export type RuleActionEntity =
   | SetRuleActionEntity
