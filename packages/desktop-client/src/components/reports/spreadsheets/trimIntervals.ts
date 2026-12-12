@@ -103,18 +103,21 @@ export function trimIntervalsToRange(
   startIndex: number,
   endIndex: number,
 ): void {
-  // Trims intervalData for each GroupedEntity based on range
-  data.forEach(item => {
-    if (
-      startIndex > endIndex ||
-      startIndex < 0 ||
-      endIndex >= item.intervalData.length
-    ) {
-      item.intervalData = [];
-    } else {
-      item.intervalData = item.intervalData.slice(startIndex, endIndex + 1);
-    }
-  });
+  // Trims intervalData for each GroupedEntity based on range, and for the
+  // segments of each parent's row
+  data
+    .flatMap(item => [item, ...(item.subcategories ?? [])])
+    .forEach(item => {
+      if (
+        startIndex > endIndex ||
+        startIndex < 0 ||
+        endIndex >= item.intervalData.length
+      ) {
+        item.intervalData = [];
+      } else {
+        item.intervalData = item.intervalData.slice(startIndex, endIndex + 1);
+      }
+    });
 }
 
 // Trim nested category intervalData within each group

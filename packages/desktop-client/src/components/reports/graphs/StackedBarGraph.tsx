@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import React, { useMemo, useState } from 'react';
+import React, { Fragment, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -26,6 +26,7 @@ import { FinancialText } from '#components/FinancialText';
 import { useRechartsAnimation } from '#components/reports/chart-theme';
 import { Container } from '#components/reports/Container';
 import { getCustomTick } from '#components/reports/getCustomTick';
+import { showsSubcategorySegments } from '#components/reports/spreadsheets/subcategories';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useFormat } from '#hooks/useFormat';
@@ -34,6 +35,7 @@ import { useNavigate } from '#hooks/useNavigate';
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
 
 import { renderCustomLabel } from './renderCustomLabel';
+import { SegmentLabel } from './SegmentLabel';
 import { showActivity } from './showActivity';
 
 type PayloadItem = {
@@ -68,7 +70,26 @@ const CustomTooltip = ({
   const { t } = useTranslation();
 
   const dataKeyToName = useMemo(() => {
-    return new Map(legend.map(entry => [entry.dataKey, entry.name]));
+    return new Map(
+      legend.flatMap(entry => [
+        [entry.dataKey, entry.name],
+        ...(entry.subcategories ?? []).map(
+          segment => [segment.dataKey, segment.name] as const,
+        ),
+      ]),
+    );
+  }, [legend]);
+
+  // The parent each segment belongs to, so its segments can be listed
+  // under it.
+  const parentBySegmentKey = useMemo(() => {
+    return new Map(
+      legend.flatMap(entry =>
+        (entry.subcategories ?? []).map(
+          segment => [segment.dataKey, entry] as const,
+        ),
+      ),
+    );
   }, [legend]);
 
   const { sumTotals, items } = useMemo(() => {
@@ -119,23 +140,57 @@ const CustomTooltip = ({
             <strong>{label}</strong>
           </div>
           <div style={{ lineHeight: 1.4 }}>
-            {visibleItems.map(pay => {
+            {visibleItems.map((pay, index) => {
               const displayName = dataKeyToName.get(pay.name) ?? pay.name;
+              const parent = parentBySegmentKey.get(pay.name);
+              const textDecoration =
+                tooltip === pay.name ? 'underline' : 'inherit';
+              if (!parent) {
+                return (
+                  <AlignedText
+                    key={pay.name}
+                    left={displayName}
+                    right={
+                      <FinancialText>
+                        {format(pay.value, 'financial')}
+                      </FinancialText>
+                    }
+                    style={{ color: pay.color, textDecoration }}
+                  />
+                );
+              }
+
+              // A parent's segments come one after another; the first one
+              // is headed by the parent and its total.
+              const isFirstSegment =
+                index === 0 ||
+                parentBySegmentKey.get(visibleItems[index - 1].name) !== parent;
+              const parentTotal = items
+                .filter(item => parentBySegmentKey.get(item.name) === parent)
+                .reduce((sum, item) => sum + item.value, 0);
               return (
-                <AlignedText
-                  key={pay.name}
-                  left={displayName}
-                  right={
-                    <FinancialText>
-                      {format(pay.value, 'financial')}
-                    </FinancialText>
-                  }
-                  style={{
-                    color: pay.color,
-                    textDecoration:
-                      tooltip === pay.name ? 'underline' : 'inherit',
-                  }}
-                />
+                <Fragment key={pay.name}>
+                  {isFirstSegment && (
+                    <AlignedText
+                      left={parent.name}
+                      right={
+                        <FinancialText>
+                          {format(parentTotal, 'financial')}
+                        </FinancialText>
+                      }
+                      style={{ color: parent.color }}
+                    />
+                  )}
+                  <AlignedText
+                    left={<SegmentLabel name={displayName} color={pay.color} />}
+                    right={
+                      <FinancialText>
+                        {format(pay.value, 'financial')}
+                      </FinancialText>
+                    }
+                    style={{ paddingLeft: 10, textDecoration }}
+                  />
+                </Fragment>
               );
             })}
             {compact && items.length > visibleItems.length && '...'}
@@ -223,6 +278,38 @@ export function StackedBarGraph({
 
   const leftMargin = Math.abs(largestValue) > 1000000 ? 20 : 0;
 
+  // Split by category, a parent's bar is replaced by its segments: its own
+  // amounts, then each checked subcategory in a shade of its color, right
+  // next to each other. Bars are stacked in the order they're drawn, from
+  // the bottom up, and the legend lists them from the top down.
+  const showSegments =
+    groupBy === 'Category' && showsSubcategorySegments(balanceTypeOp);
+  const bars = data.legend
+    .slice(0)
+    .reverse()
+    .flatMap(entry =>
+      showSegments && entry.subcategories?.length
+        ? entry.subcategories.map(segment => ({
+            dataKey: segment.dataKey,
+            color: segment.color,
+            id: segment.id,
+            uncategorizedId: undefined,
+            // The parent's own segment opens only its own transactions.
+            includeSubcategories: !segment.isUnallocated,
+            isSegment: true,
+          }))
+        : [
+            {
+              dataKey: entry.dataKey,
+              color: entry.color,
+              id: entry.id,
+              uncategorizedId: entry.uncategorizedId,
+              includeSubcategories: true,
+              isSegment: false,
+            },
+          ],
+    );
+
   return (
     <Container
       style={{
@@ -275,55 +362,59 @@ export function StackedBarGraph({
                   tickSize={0}
                 />
               )}
-              {data.legend
-                .slice(0)
-                .reverse()
-                .map(entry => (
-                  <Bar
-                    key={entry.dataKey}
-                    dataKey={entry.dataKey}
-                    stackId="a"
-                    fill={entry.color}
-                    {...animationProps}
-                    onMouseLeave={() => {
-                      setPointer('');
-                      setTooltip('');
-                    }}
-                    onMouseEnter={() => {
-                      setTooltip(entry.dataKey);
-                      if (groupBy !== 'Interval') {
-                        setPointer('pointer');
-                      }
-                    }}
-                    onClick={e =>
-                      ((compact && showTooltip) || !compact) &&
-                      groupBy !== 'Interval' &&
-                      showActivity({
-                        navigate,
-                        categories,
-                        accounts,
-                        balanceTypeOp,
-                        filters,
-                        showHiddenCategories,
-                        showOffBudget,
-                        type: 'time',
-                        startDate: e.payload?.intervalStartDate,
-                        endDate: e.payload?.intervalEndDate,
-                        field: groupBy.toLowerCase(),
-                        id: entry.id,
-                        uncategorizedId: entry.uncategorizedId,
-                        interval,
-                      })
+              {bars.map(entry => (
+                <Bar
+                  key={entry.dataKey}
+                  dataKey={entry.dataKey}
+                  stackId="a"
+                  fill={entry.color}
+                  // A thin line in the page's color keeps neighboring
+                  // shades apart.
+                  {...(entry.isSegment && {
+                    stroke: theme.pageBackground,
+                    strokeWidth: 1,
+                  })}
+                  {...animationProps}
+                  onMouseLeave={() => {
+                    setPointer('');
+                    setTooltip('');
+                  }}
+                  onMouseEnter={() => {
+                    setTooltip(entry.dataKey);
+                    if (groupBy !== 'Interval') {
+                      setPointer('pointer');
                     }
-                  >
-                    {viewLabels && !compact && (
-                      <LabelList
-                        dataKey={entry.dataKey}
-                        content={customLabelWithFormat}
-                      />
-                    )}
-                  </Bar>
-                ))}
+                  }}
+                  onClick={e =>
+                    ((compact && showTooltip) || !compact) &&
+                    groupBy !== 'Interval' &&
+                    showActivity({
+                      navigate,
+                      categories,
+                      accounts,
+                      balanceTypeOp,
+                      filters,
+                      showHiddenCategories,
+                      showOffBudget,
+                      type: 'time',
+                      startDate: e.payload?.intervalStartDate,
+                      endDate: e.payload?.intervalEndDate,
+                      field: groupBy.toLowerCase(),
+                      id: entry.id,
+                      uncategorizedId: entry.uncategorizedId,
+                      interval,
+                      includeSubcategories: entry.includeSubcategories,
+                    })
+                  }
+                >
+                  {viewLabels && !compact && (
+                    <LabelList
+                      dataKey={entry.dataKey}
+                      content={customLabelWithFormat}
+                    />
+                  )}
+                </Bar>
+              ))}
             </BarChart>
           </div>
         )

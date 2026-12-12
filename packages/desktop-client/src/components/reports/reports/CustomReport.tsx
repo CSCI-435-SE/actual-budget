@@ -53,7 +53,10 @@ import type { SavedStatus } from '#components/reports/SaveReportMenu';
 import { setSessionReport } from '#components/reports/setSessionReport';
 import { createCustomSpreadsheet } from '#components/reports/spreadsheets/custom-spreadsheet';
 import { createGroupedSpreadsheet } from '#components/reports/spreadsheets/grouped-spreadsheet';
-import { isComplexCategoryCondition as checkComplexCategoryCondition } from '#components/reports/spreadsheets/subcategories';
+import {
+  isComplexCategoryCondition as checkComplexCategoryCondition,
+  showsSubcategorySegments,
+} from '#components/reports/spreadsheets/subcategories';
 import { useReport } from '#components/reports/useReport';
 import { calculateHasWarning, fromDateRepr } from '#components/reports/util';
 import { useAccounts } from '#hooks/useAccounts';
@@ -1067,6 +1070,11 @@ function CustomReportInner({
                     legend={data.legend}
                     groupBy={groupBy}
                     interval={interval}
+                    showSubcategories={
+                      (graphType === 'BarGraph' ||
+                        graphType === 'StackedBarGraph') &&
+                      showsSubcategorySegments(balanceTypeOp)
+                    }
                   />
                 )}
               </View>

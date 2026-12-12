@@ -1,12 +1,19 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import { nestCategories } from '@actual-app/core/shared/categories';
 import type {
+  balanceTypeOpType,
   CategoryEntity,
   CategoryGroupEntity,
+  GroupedEntity,
   RuleConditionEntity,
+  sortByOpType,
 } from '@actual-app/core/types/models';
+import { t } from 'i18next';
 
 import type { QueryDataEntity } from '#components/reports/ReportOptions';
+
+import { filterEmptyRows } from './filterEmptyRows';
+import { sortData } from './sortData';
 
 // Maps each parent category to its subcategories' ids, nested the same way
 // the budget page nests them: a subcategory whose parent is missing or in
@@ -74,6 +81,71 @@ export function getNestedSubcategoryIds(
   subcategoryIdsByParent: Map<string, string[]>,
 ): Set<string> {
   return new Set([...subcategoryIdsByParent.values()].flat());
+}
+
+// Splits a parent category's report row into a row for each of its
+// rolled-up subcategories, then one for what the parent holds itself
+// (marked isUnallocated). `calculate` adds up a single category on its
+// own. Rows with nothing to show are left out unless showEmpty is set.
+// For every balance type except the net ones, which clamp each row at
+// zero, the rows add up to the parent's row. The parent's row already
+// includes them, so they're for display only and must never be added into
+// a total.
+export function splitSubcategoryRows<T extends { id: string }>({
+  parent,
+  subcategories,
+  calculate,
+  showEmpty,
+  balanceTypeOp,
+  sortByOp,
+}: {
+  parent: T;
+  subcategories: T[];
+  calculate: (category: T) => GroupedEntity;
+  showEmpty: boolean;
+  balanceTypeOp?: balanceTypeOpType;
+  sortByOp?: sortByOpType;
+}): GroupedEntity[] {
+  const isShown = (row: GroupedEntity) =>
+    filterEmptyRows({ showEmpty, data: row, balanceTypeOp });
+
+  const subcategoryRows = subcategories
+    .map(calculate)
+    .filter(isShown)
+    .sort(sortData({ balanceTypeOp, sortByOp }));
+  const unallocated: GroupedEntity = {
+    ...calculate(parent),
+    name:
+      balanceTypeOp === 'totalBudgeted'
+        ? t('Unallocated')
+        : t('Not in a subcategory'),
+    isUnallocated: true,
+  };
+
+  return [...subcategoryRows, ...(isShown(unallocated) ? [unallocated] : [])];
+}
+
+// The key a segment row from splitSubcategoryRows is stored under in a
+// report's intervals and legend. It's kept apart from the keys of report
+// rows, which are plain ids: the parent's own amounts share the parent's
+// id, and a nested subcategory must not look like a row of its own.
+export function getSegmentKey(
+  row: Pick<GroupedEntity, 'id' | 'isUnallocated'>,
+): string {
+  return row.isUnallocated ? `unallocated:${row.id}` : `subcategory:${row.id}`;
+}
+
+// Whether a graph draws a parent's bar as segments for this balance type.
+// The net types clamp each amount at zero or mix positive and negative
+// amounts, so their segments wouldn't add up to the parent's bar.
+export function showsSubcategorySegments(
+  balanceTypeOp: balanceTypeOpType | undefined,
+): boolean {
+  return (
+    balanceTypeOp === 'totalDebts' ||
+    balanceTypeOp === 'totalAssets' ||
+    balanceTypeOp === 'totalBudgeted'
+  );
 }
 
 // Subcategories of hidden parents, which the budget page hides along with
