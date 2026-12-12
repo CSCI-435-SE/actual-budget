@@ -47,9 +47,11 @@ function sanitizePart(part: string, maxLength: number = MAX_PART_LENGTH) {
   );
 }
 
+// A name that is only an extension (`.pdf`) keeps it, so the exported file
+// still opens with the right app; its base falls back to `attachment`
 function splitExtension(fileName: string): [string, string] {
   const dot = fileName.lastIndexOf('.');
-  if (dot <= 0 || dot === fileName.length - 1) {
+  if (dot < 0 || dot === fileName.length - 1) {
     return [fileName, ''];
   }
   return [fileName.slice(0, dot), fileName.slice(dot + 1)];
@@ -93,11 +95,14 @@ export function makeAttachmentExportName(
   return name;
 }
 
-function csvField(value: string | number | null) {
-  const text = value == null ? '' : String(value);
-  // Leading characters a spreadsheet could run as a formula
+function csvField(value: string | null) {
+  const text = value ?? '';
+  // Leading characters a spreadsheet could run as a formula. A plain number
+  // such as `-12.50` can't be one, so it is left as is.
   const safe =
-    /^[=+\-@\t\r]/.test(text) && typeof value !== 'number' ? `'${text}` : text;
+    /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)
+      ? `'${text}`
+      : text;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
@@ -123,7 +128,8 @@ export function buildAttachmentExportIndex(
       entry.date,
       entry.payee,
       entry.category,
-      Number(formatAmount(entry.amount)),
+      // Same two decimals as the amount in the file name
+      formatAmount(entry.amount),
       entry.account,
       entry.notes,
       status === 'included' ? ATTACHMENTS_EXPORT_DIR + entry.exportName : '',

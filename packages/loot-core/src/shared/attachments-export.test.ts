@@ -58,7 +58,13 @@ describe('makeAttachmentExportName', () => {
         { ...entry, payee: null, amount: 500, originalName: '.pdf' },
         new Set(),
       ),
-    ).toBe('2026-04-01_no-payee_5.00_pdf');
+    ).toBe('2026-04-01_no-payee_5.00_attachment.pdf');
+  });
+
+  it('leaves off the extension only when the name has none', () => {
+    expect(
+      makeAttachmentExportName({ ...entry, originalName: 'scan' }, new Set()),
+    ).toBe('2026-04-01_Office-Mart_-12.50_scan');
   });
 });
 
@@ -70,11 +76,20 @@ describe('buildAttachmentExportIndex', () => {
         entry: { ...entry, payee: '=cmd()', notes: null },
         status: 'missing',
       },
+      {
+        // Text that only looks like a negative number after a formula
+        // character is still escaped
+        entry: { ...entry, payee: '-1+1', notes: null },
+        status: 'missing',
+      },
     ]);
     expect(csv.split('\r\n')).toEqual([
       'Date,Payee,Category,Amount,Account,Notes,Attachment,Original file name,Status',
-      '2026-04-01,Office Mart,Work Equipment,-12.5,Checking,"Desk, ""standing""",attachments/2026-04-01_Office-Mart_-12.50_receipt.pdf,receipt.pdf,included',
-      "2026-04-01,'=cmd(),Work Equipment,-12.5,Checking,,,receipt.pdf,missing",
+      // The amount has two decimals, like the file name, and isn't escaped:
+      // a plain number can't run as a formula
+      '2026-04-01,Office Mart,Work Equipment,-12.50,Checking,"Desk, ""standing""",attachments/2026-04-01_Office-Mart_-12.50_receipt.pdf,receipt.pdf,included',
+      "2026-04-01,'=cmd(),Work Equipment,-12.50,Checking,,,receipt.pdf,missing",
+      "2026-04-01,'-1+1,Work Equipment,-12.50,Checking,,,receipt.pdf,missing",
       '',
     ]);
   });
