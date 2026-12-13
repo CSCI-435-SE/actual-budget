@@ -8261,3 +8261,484 @@ The log commit and the bot commit both have to land before the reviewer approves
 The link points to `master`, so it only works once the PR is merged. If you post the comment before then, temporarily replace `blob/master` with `blob/feat/issue-152-subcategory-donut-rings`, and switch it back after merging, since the branch gets deleted.
 
 **Before opening the PR:** add the `type: feature` label to #152 and paste the updated body from [issue-152-spec-update.md](issue-152-spec-update.md).
+
+---
+
+_**User (2026-12-13 21:31:38Z)**_
+
+<ide_opened_file>The user opened the file /workspaces/actual-budget/pr-152-draft.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+My teammate did a review of the code, let's implement the changes. What does he mean about not covering everything in the AI log?
+
+---
+
+_**Agent (claude-opus-5-5 2026-12-13 21:31:42Z)**_
+
+Your teammate's review is on GitHub, so I'll fetch it. Several files I worked on also changed on disk, and `custom-report-page.ts` no longer has `selectSplit`, or even #151's `checkOnlyCategories`. That looks like a different branch is checked out, so I'll check the git state first, before changing anything.
+
+_**Agent (claude-opus-5-5 2026-12-13 21:31:54Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Check current branch, status and find the PR
+
+`git branch --show-current; git status --short | grep -v '^??' | head; git log --oneline -3; git log --oneline -8 origin/feat/issue-152-subcategory-donut-rings 2>/dev/null; curl -s "https://api.github.com/repos/CSCI-435-SE/actual-budget/pulls?state=all&head=CSCI-435-SE:feat/issue-152-subcategory-donut-rings" | python3 -c "import json,sys;[print(p['number'],p['state'],p['title'],p['head']['sha'][:9]) for p in json.load(sys.stdin)]"`
+
+```text
+feat/issue-156-find-export-attachments
+6d684b9c7 Add more AI logs
+a3f16da5b Add AI logs for issue 156
+0559ab4bf [AI] Catch zip save errors and add export/filter tests
+d04557d6d Update VRT screenshots
+f135a8299 chore: add sprint 4 AI log for issue 152 (#152)
+69e5a2db8 [AI] docs: add release note for the donut's subcategory ring (#152)
+32bb071af [AI] test: cover the donut's subcategory ring end to end (#152)
+e3d9e57d4 [AI] feat: list subcategories in the donut's legend (#152)
+f339d2c7c [AI] feat: draw subcategories as the donut's outer ring (#152)
+f1c210e30 [AI] feat: build the donut's subcategory rings from shared report data (#152)
+78d964bf6 Merge pull request #200 from CSCI-435-SE/chore/tigerk9-sprint4-ai-logs
+201 open [AI] feat: show subcategories as an outer ring in the custom report donut graph (#152) d04557d6d
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:31:56Z)**_
+
+<think><details><summary>Thought Process</summary>
+You're on branch `feat/issue-156-find-export-attachments`, which explains the file changes; nothing is wrong with the #152 work, since PR #201 is open with your log commit and the bot's VRT screenshot commit. I'm starting the review now.
+
+</details></think>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:32:02Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Fetch PR 201 reviews and comments
+
+```bash
+B=https://api.github.com/repos/CSCI-435-SE/actual-budget; echo "== REVIEWS"; curl -s $B/pulls/201/reviews | python3 -c "import json,sys
+for r in json.load(sys.stdin): print('---',r['user']['login'],r['state'],r['submitted_at'],r['commit_id'][:9]);print(r['body'])"; echo "== INLINE"; curl -s $B/pulls/201/comments | python3 -c "import json,sys
+for c in json.load(sys.stdin): print('---',c['user']['login'],c['path'],c.get('line'));print(c['body'])"; echo "== ISSUE COMMENTS"; curl -s $B/issues/201/comments | python3 -c "import json,sys
+for c in json.load(sys.stdin): print('---',c['user']['login'],c['created_at']);print(c['body'][:3000])"
+```
+
+````text
+== REVIEWS
+--- bennettmatuszewski CHANGES_REQUESTED 2026-12-13T20:52:52Z d04557d6d
+## Code Review: PR #201: Show subcategories as an outer ring in the custom report donut graph (#152)
+
+### What was checked
+- Read the full diff against `master`: `graphs/donutRings.ts` (new), `graphs/donutRings.test.ts` (new), `graphs/DonutGraph.tsx`, `reports/CustomReport.tsx`, the `in the donut graph` e2e block, the `selectSplit` page-model helper, the release note and the 6 VRT PNGs.
+- Checked each of issue #152's 20 ACs against the code and the Test Evidence table.
+- Checked against `CODE_REVIEW_GUIDELINES.md`:
+  - No new `@ts-strict-ignore`; the new logic is in a strict file.
+  - No new lint suppressions.
+  - No new `any`.
+  - `as unknown as` casts went from 6 to 4.
+  - No new user-facing strings.
+  - Tests use real `splitSubcategoryRows`/`calculateLegend` rather than mocks.
+- Confirmed the pieces add up to their slice. An unchecked subcategory is already left out of its parent's row (`getRolledUpSubcategoryIdsByParent`), so the parent's total is its own amount plus its checked subcategories. That matches what the outer ring draws.
+- Ran `yarn workspace @actual-app/web run vitest --run src/components/reports`: **50 files, 810 passed, 0 failed, 0 skipped**.
+- Ran `donutRings.test.ts` alone: **22 passed**.
+- CI (`gh pr checks 201`): every job passed (test, typecheck, lint, knip, Functional 1–3/3, Functional Desktop App, Visual regression 1–3/3, build); `mobile` and release-note jobs skipped as usual.
+
+### Scores
+
+| Criterion | Score (1–10) | Notes |
+|---|---|---|
+| **Correctness**: does the change do what the issue asked? | 9 | Every AC is implemented. The Category donut gets an outer ring when a shown category has checked subcategories, and stays one ring for Net types or when nothing is split. The parent's own piece comes first, in the parent's color, and subcategories follow in legend order with the shared `#151` shades. Clicks are scoped correctly (`includeSubcategories: !entry.isUnallocated` for pieces, `true` for the inner slice). The mixed-sign Budgeted fallback matches Design 2. Two behavior changes to Category+Group are disclosed in the PR and are improvements: the inner ring now shows a pointer, and a touch second-tap now checks both the ring and the index, fixing a cross-ring bug. One small gap: a mixed-sign category is drawn whole, but the legend still lists its subcategories (disclosed as tech debt). |
+| **Test coverage**: are tests present and meaningful? | 8 | 22 unit tests on the pure builders, plus 8 e2e tests covering ring count, outer-only labels, hover amounts, all three click scopes, Net fallback, the dashboard widget and Category+Group. Two unit tests are weaker than they look. First, `"gives an unchecked subcategory no piece"` (`donutRings.test.ts:241`) asserts there's no `Groceries` piece, but `Groceries` isn't in any fixture, so it can never fail. AC 12's real coverage is `#151`'s `subcategories.test.ts`; either build a row where Groceries exists but is unchecked, or drop this test and cite the spreadsheet test. Second, `"keeps a category whole when all its subcategories are unchecked"` (`:247`) passes two rows that both have id `food`, which is confusing; give the second row a different id. |
+| **Test evidence**: does every AC have a test? are the expected values justified? | 8 | The AC-by-AC table is thorough and the expected values are justified by hand (45.00 + 42.50 = 87.50 → 51%/49%; the Category+Group shade formula). The PR says plainly that AC 17/AC 20 ("looks the same as before") can't be proven by a VRT generated from the new code and relies on a manual comparison. A before/after screenshot pair of the Category+Group donut (or a VRT snapshot from `master`) in the PR would close that gap. In the AC 17 row, `*Compared … → same` has an unclosed `*`, so the markdown renders wrong. "Light and dark themes: the VRTs cover all three themes once they're generated" is out of date now that `/update-vrt` has run. |
+| **Code quality**: consistent style, clear naming, no unnecessary duplication | 9 | Good refactor. The two copy-pasted `<Pie>` blocks (~230 lines) became one `renderRing('inner' \| 'outer')`, and the ring data moved to strict, unit-tested builders that share one `DonutRings` shape. Removing `useMemo` is fine under React Compiler. `getDonutValue`'s `0 - amount` fix for `-0` is commented. Minor points: `buildSubcategoryRings` relies on `rows[i]` and `legend[i]` lining up by index (documented, and true today since both come from `calcDataFiltered`). `id: entry.id ?? undefined` won't turn the legend's `''` fallback into `undefined`, though that only matters for rows without an id. |
+| **Documentation**: inline comments and PR description are clear | 8 | Inline comments explain *why*: the mixed-sign fallback, outer-only labels, two-tap on touch, and the `getPointInside` hole problem. The PR description has every required section (Changes, Design decisions with alternatives, Tech Debt introduced/encountered, Test Evidence, Test suite commands with pass/fail/skip counts, How to review). The release note is short and plain. Points off for the formatting slip and the out-of-date line noted above. |
+| **AI transparency**: if AI was used, is there evidence of human verification? | 8 | AI use is disclosed, the log is linked, all AI-written tests are named, and the PR says where expected values came from and what changed during review (the `-0` catch, the e2e locator fixes). There's a manual Category+Group comparison with `master`, and the self-review boxes are checked. Two suggestions. First, the 8,263-line AI log makes up most of the PR's 9,217 insertions and buries the ~800-line code diff; consider keeping logs in a separate PR, as was asked for #197. Second, the log commit `f135a8299` (`chore: add sprint 4 AI log…`) lacks the `[AI]` prefix the other commits use. |
+| **Overall**: would you merge this as-is? | 8 | **Approve with minor changes.** The feature is correct, CI is green, and the refactor leaves `DonutGraph` simpler than before. Before merging: (1) fix or replace the tautological unchecked-subcategory unit test; (2) fix the AC 17 markdown and the out-of-date VRT line; (3) ideally attach a before/after Category+Group screenshot. As a follow-up (an issue a human files), hide a mixed-sign category's subcategories from the legend so it matches the ring. |
+== INLINE
+== ISSUE COMMENTS
+--- TigerK9 2026-12-13T16:27:54Z
+### AI Assistance — @TigerK9
+
+**Role in this issue:** Implementation
+
+| # | Tool | Log | What AI helped with |
+|---|---|---|---|
+| 1 | claude-code | [link](https://github.com/CSCI-435-SE/actual-budget/blob/master/ai-logs/sprint4/tigerk9/2026-12-13_claude-code_issue-152-implementation.md) | Planning the implementation, drafting the spec update (review answers, Design section, User Story), writing the donut ring code, unit and E2E tests, the release note, and the PR description draft |
+
+--- github-actions[bot] 2026-12-13T16:32:40Z
+<!-- vrt-comment -->
+VRT tests ❌ failed. [View the test report](https://github.com/CSCI-435-SE/actual-budget/actions/runs/49133757326/artifacts/16684592753).
+
+**If the screenshot changes are expected** (you changed the UI on purpose), update the screenshots with the **Update VRT screenshots** workflow:
+
+1. Open [Actions → Update VRT screenshots](https://github.com/CSCI-435-SE/actual-budget/actions/workflows/update-vrt.yml) and click **Run workflow**.
+2. Leave **Use workflow from** on `master` and enter `201` as the **PR number**.
+3. For **Test files**, paste the files that failed, so only they are run:
+   ```
+   e2e/report-subcategories.test.ts
+   ```
+   Or leave it blank to update every screenshot (slower).
+4. Click **Run workflow**. When it finishes, it has committed the new screenshots to this PR's branch and started the E2E tests on that commit. The run's summary links to both.
+5. If this PR then says **workflows awaiting approval**, click **Approve and run workflows** so the bot's commit gets all its checks.
+6. Run `git pull` before you push again, so you have the bot's commit.
+
+Before merging, look at the new screenshots in the bot's commit and check that they show what you expect.
+
+**If the changes aren't expected**, the test report shows what's different. Fix the UI instead of updating the screenshots.
+
+<!-- Sticky Pull Request Commentvrt-comment -->
+````
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:32:29Z)**_
+
+<think><details><summary>Thought Process</summary>
+Bennett's review asks for a smaller AI log in a separate PR, a missing `[AI]` prefix on the log commit, and four fixes, including a failing-to-fail test and a duplicate id. The log stops where you synced it, so I'll switch back to #152, pull the bot's screenshot commit, and start on the edits.
+
+</details></think>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:32:48Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Switch to the 152 branch and pull the bot commit
+
+`git switch feat/issue-152-subcategory-donut-rings && git pull --ff-only && git log --oneline -3 && git status --short | grep -v '^??'`
+
+```text
+Switched to branch 'feat/issue-152-subcategory-donut-rings'
+Your branch is behind 'origin/feat/issue-152-subcategory-donut-rings' by 1 commit, and can be fast-forwarded.
+  (use "git pull" to update your local branch)
+From https://github.com/CSCI-435-SE/actual-budget
+   78d964bf6..7ae3d9fd7  master     -> origin/master
+Updating f135a8299..d04557d6d
+Fast-forward
+ ...Category-Group-donut-as-it-was-1-chromium-linux.png | Bin 0 -> 128912 bytes
+ ...Category-Group-donut-as-it-was-2-chromium-linux.png | Bin 0 -> 132551 bytes
+ ...Category-Group-donut-as-it-was-3-chromium-linux.png | Bin 0 -> 131885 bytes
+ ...t-with-a-piece-per-subcategory-1-chromium-linux.png | Bin 0 -> 127812 bytes
+ ...t-with-a-piece-per-subcategory-2-chromium-linux.png | Bin 0 -> 130310 bytes
+ ...t-with-a-piece-per-subcategory-3-chromium-linux.png | Bin 0 -> 130096 bytes
+ 6 files changed, 0 insertions(+), 0 deletions(-)
+ create mode 100644 packages/desktop-client/e2e/report-subcategories.test.ts-snapshots/Subcategories-in-reports-in-the-donut-graph-keeps-the-Category-Group-donut-as-it-was-1-chromium-linux.png
+ create mode 100644 packages/desktop-client/e2e/report-subcategories.test.ts-snapshots/Subcategories-in-reports-in-the-donut-graph-keeps-the-Category-Group-donut-as-it-was-2-chromium-linux.png
+ create mode 100644 packages/desktop-client/e2e/report-subcategories.test.ts-snapshots/Subcategories-in-reports-in-the-donut-graph-keeps-the-Category-Group-donut-as-it-was-3-chromium-linux.png
+ create mode 100644 packages/desktop-client/e2e/report-subcategories.test.ts-snapshots/Subcategories-in-reports-in-the-donut-graph-rings-a-parent-with-a-piece-per-subcategory-1-chromium-linux.png
+ create mode 100644 packages/desktop-client/e2e/report-subcategories.test.ts-snapshots/Subcategories-in-reports-in-the-donut-graph-rings-a-parent-with-a-piece-per-subcategory-2-chromium-linux.png
+ create mode 100644 packages/desktop-client/e2e/report-subcategories.test.ts-snapshots/Subcategories-in-reports-in-the-donut-graph-rings-a-parent-with-a-piece-per-subcategory-3-chromium-linux.png
+d04557d6d Update VRT screenshots
+f135a8299 chore: add sprint 4 AI log for issue 152 (#152)
+69e5a2db8 [AI] docs: add release note for the donut's subcategory ring (#152)
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:32:51Z)**_
+
+I'm on the #152 branch, up to date with the bot's 6 screenshots. `master` has also moved since the branch was cut, which I'll check for conflicts later. Now the two tests he flagged:
+
+_**Agent (claude-opus-5-5 2026-12-13 21:32:52Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Show the two tests the reviewer flagged
+
+`grep -n "gives an unchecked subcategory no piece" -A20 packages/desktop-client/src/components/reports/graphs/donutRings.test.ts`
+
+```text
+241:  it('gives an unchecked subcategory no piece', () => {
+242-    // Groceries is unchecked, so the report leaves it out of Food's row.
+243-    const { rings } = getRings([food, clothing], 'totalDebts');
+244-    expect(getPieces(rings, ['Groceries'])).toEqual([]);
+245-  });
+246-
+247-  it('keeps a category whole when all its subcategories are unchecked', () => {
+248-    // Its row then has no subcategories, like Clothing's.
+249-    const wholeFood = makeRow('food', 'Food', { totalDebts: -4500 });
+250-    const { rings } = getRings([wholeFood, food], 'totalDebts');
+251-    expect(rings?.outer[0]).toMatchObject({ name: 'Food', value: 4500 });
+252-  });
+253-
+254-  it('gives a subcategory checked without its parent a slice and a full-size piece', () => {
+255-    // Coffee's parent, Drinks, is unchecked, so Coffee has a row of its own.
+256-    const coffee = makeRow('coffee', 'Coffee', { totalDebts: -1200 });
+257-    const { rings } = getRings([food, coffee], 'totalDebts');
+258-
+259-    expect(rings?.inner[1]).toMatchObject({ name: 'Coffee', value: 1200 });
+260-    expect(getPieces(rings, ['Coffee'])).toEqual([rings?.inner[1]]);
+261-  });
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:33:02Z)**_
+
+<think><details><summary>Thought Process</summary>
+Both failing tests stem from the same cause: an unchecked subcategory is simply absent to `buildSubcategoryRings`, so they can't distinguish "unchecked" from "missing." I'm deleting the redundant "gives an unchecked subcategory no piece" test, since #151's spreadsheet test already covers AC 12, and moving the parent-with-all-unchecked case to a separate Restaurants row.
+
+</details></think>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:33:24Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="Edit"><details>
+<summary>Tool use: **Edit**</summary>
+
+```text
+The file /workspaces/actual-budget/packages/desktop-client/src/components/reports/graphs/donutRings.test.ts has been updated successfully.
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:33:36Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Run unit tests and lint after the fix
+
+`npx oxfmt packages/desktop-client/src/components/reports/graphs/donutRings.test.ts >/dev/null 2>&1; timeout 300 yarn workspace @actual-app/web run test src/components/reports/graphs/donutRings.test.ts 2>&1 | grep -E "Test Files|Tests  |×"; yarn oxlint --type-aware --quiet packages/desktop-client/src/components/reports/graphs/donutRings.test.ts; echo "lint exit $?"; grep -n "gives an unchecked subcategory no segment" packages/desktop-client/src/components/reports/spreadsheets/subcategories.test.ts`
+
+```text
+ Test Files  1 passed (1)
+      Tests  21 passed (21)
+lint exit 0
+537:  it('gives an unchecked subcategory no segment', async () => {
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:33:39Z)**_
+
+<think><details><summary>Thought Process</summary>
+21 tests pass after deleting one, and lint is clean. I'm pulling the current PR body next so I can make the description fixes against exact text.
+
+</details></think>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:34:09Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Fetch PR 201 body and find the lines to fix
+
+`curl -s https://api.github.com/repos/CSCI-435-SE/actual-budget/pulls/201 | python3 -c "import json,sys;b=json.load(sys.stdin)['body'];open('/tmp/claude-0/-workspaces-actual-budget/2e51f2cb-5f99-4496-8e36-145e8d2f9824/scratchpad/pr201-body.md','w').write(b)"; grep -n "^| 12\.\|^| 17\.\|themes\|Light and dark" /tmp/claude-0/-workspaces-actual-budget/2e51f2cb-5f99-4496-8e36-145e8d2f9824/scratchpad/pr201-body.md`
+
+```text
+81:| 12. Unchecked subcategory never gets a piece                                                                  | `donutRings.test.ts` › "gives an unchecked subcategory no piece" (the spreadsheet leaving it out is covered by #151's `subcategories.test.ts` › "gives an unchecked subcategory no segment")                                                                                                       | unit                | AC                                                                         |
+86:| 17. Two-ring rendering shared; Category+Group looks and behaves the same                                      | `donutRings.test.ts` › `buildCategoryGroupRings` (3 tests: group sums of shown categories, empty groups dropped, shades `0.15 + i/n × 0.5`) · E2E › "keeps the Category+Group donut as it was" + its VRT · Manual: *Compared a Category+Group donut on `master` and on this branch → same | unit + E2E + manual | upstream behavior (the pre-change formula, worked out by hand)             |
+89:| 20. VRT screenshots updated                                                                                   | New VRTs: "rings a parent with a piece per subcategory" and "keeps the Category+Group donut as it was" (3 themes each), generated by `/update-vrt` on this PR. The existing "Switches to Donut Graph" screenshot is unchanged.                                                                     | E2E (VRT)           | AC                                                                         |
+94:- **Light and dark themes:** the VRTs cover all three themes once they're generated.
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:34:12Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Find mentions of the old test count in the PR body
+
+`grep -n "22\b\|(22)\|22 " /tmp/claude-0/-workspaces-actual-budget/2e51f2cb-5f99-4496-8e36-145e8d2f9824/scratchpad/pr201-body.md | cut -c1-200`
+
+```text
+88:| 19. Tests cover how the rings' data is built                                                                  | All `donutRings.test.ts` tests (22)                                                
+105:- `yarn workspace @actual-app/web run test src/components/reports/graphs/donutRings.test.ts` (22 tests)
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:34:18Z)**_
+
+<think><details><summary>Thought Process</summary>
+I'm updating the PR #201 description: dropping the deleted subcategories test, fixing the test counts to 21, and replacing the light/dark theme bullet with a pointer to the VRTs. I'll commit the test fix and check that the PR still merges cleanly into the updated master.
+
+</details></think>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:34:31Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Commit the test fix and check merge with master
+
+```bash
+git add packages/desktop-client/src/components/reports/graphs/donutRings.test.ts && git commit -q -m "[AI] test: replace donut tests that couldn't fail (#152)
+
+Review feedback on #201:
+- Drop \"gives an unchecked subcategory no piece\": Groceries wasn't in any
+  fixture, so it could never fail. The report leaves an unchecked
+  subcategory out of its parent's row, which #151's subcategories.test.ts
+  covers.
+- \"keeps a category whole when all its subcategories are unchecked\" now
+  uses a separate Restaurants row instead of a second row with Food's id.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && git log --oneline -1; git merge-tree --write-tree --name-only HEAD origin/master >/dev/null 2>&1 && echo "merges cleanly with master" || echo "CONFLICTS with master"; git log --oneline HEAD..origin/master | head
+```
+
+```text
+16c607f1a [AI] test: replace donut tests that couldn't fail (#152)
+merges cleanly with master
+7ae3d9fd7 Merge pull request #199 from CSCI-435-SE/feat/issue-156-find-export-attachments
+6d684b9c7 Add more AI logs
+a3f16da5b Add AI logs for issue 156
+0559ab4bf [AI] Catch zip save errors and add export/filter tests
+7c00deafe [AI] Keep extension and two-decimal amounts in attachment export
+9956dc797 [AI] Fix lint errors in attachment export tests
+6298403b4 [AI] Find and export transaction attachments
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:34:33Z)**_
+
+<think><details><summary>Thought Process</summary>
+The test fix is committed locally as 16c607f1a, not pushed, and it still merges cleanly with the updated master. Three of Bennett's points need your decision before I continue.
+
+</details></think>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:35:49Z)**_
+
+<tool-use data-tool-type="generic" data-tool-name="AskUserQuestion"><details>
+<summary>Tool use: **AskUserQuestion**</summary>
+**Bennett suggests moving the AI log out of PR #201 into its own PR, as the team did for #197, because it's 8,263 of the PR's 9,217 added lines. Today's review-fix work also has to be added to the log by re-syncing at the end. Where should the issue-152 log go?**
+
+Options:
+- **Separate log PR (Recommended)** - I add a commit that removes the log from #201. After this session, you sync and open a small chore PR with just the log, as with #200. #201 then shows only the code change, and later log updates don't need a re-approval on #201.
+- **Keep it in #201** - After this session, re-sync and commit the updated log to #201 with an [AI]-prefixed message. That commit has to land before Bennett re-approves.
+
+**The log commit f135a8299 has no [AI] prefix. Rewording it means rewriting the branch history and force-pushing. What should we do?**
+
+Options:
+- **Leave it, explain (Recommended)** - Don't rewrite pushed history. Reply to Bennett that you made that commit yourself (the AI rule is for commits made by the agent), and that any new log commits will carry the prefix.
+- **Reword and force-push** - I rewrite the commit message and you force-push the branch. That changes every commit hash after it, including the bot's screenshot commit.
+
+**Bennett would like (optional) a before/after screenshot of the Category+Group donut for AC 17. How do you want to handle it?**
+
+Options:
+- **I'll take them myself** - You open a Category+Group donut on master and on this branch in the app and attach both screenshots to the PR.
+- **Claude captures them** - I use Playwright to save one PNG of the Category+Group donut from master's code and one from this branch, to scratch files you attach to the PR. Nothing is committed.
+- **Skip it** - It's optional. The manual comparison already listed in the Test Evidence covers it.
+
+
+**Answer:** Keep it in #201, Leave it, explain (Recommended), I'll take them myself
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:36:00Z)**_
+
+Your choices: keep the log in #201, leave the old commit as it is, and take the screenshots yourself. Here's what's left, in order.
+
+**1. After this reply (my last in the session), re-sync the log and push.** The sync updates the same log file, so today's review-fix work gets included:
+
+```bash
+cd /workspaces/actual-budget
+rm -rf /tmp/specstory-152
+/app/.specstory/bin/specstory sync claude -s 2e51f2cb-5f99-4496-8e36-145e8d2f9824 --output-dir /tmp/specstory-152
+ls /tmp/specstory-152
+cp /tmp/specstory-152/*.md ai-logs/sprint4/tigerk9/2026-12-13_claude-code_issue-152-implementation.md
+git add ai-logs/sprint4/tigerk9/2026-12-13_claude-code_issue-152-implementation.md
+git commit -m "[AI] chore: update sprint 4 AI log for issue 152 review fixes (#152)"
+git push
+```
+
+This pushes two commits: the test fix `16c607f1a` and the log update. Check that the copied log ends with this message before committing.
+
+**2. Edit the PR description** with the four text changes from my previous message (AC 12, AC 17, AC 19 / How to review, themes), and attach your before/after Category+Group screenshots. The AC 17 row can then point to them: `Manual: compared a Category+Group donut on master and on this branch → same (screenshots below)`.
+
+**3. Reply to Bennett and ask him to re-review.** His approval has to be on the new latest commit (the log update), and his re-approval needs to say what he re-checked.
+
+Written for: Bennett, as your reply on PR #201.
+
+> Thanks for the review. Changes in `16c607f1a`:
+> - **Unchecked-subcategory test:** removed `"gives an unchecked subcategory no piece"`, since it couldn't fail. The donut never sees an unchecked subcategory because the report already leaves it out of the parent's row, so AC 12 now cites #151's `"gives an unchecked subcategory no segment"`, which tests exactly that.
+> - **Duplicate `food` id:** `"keeps a category whole when all its subcategories are unchecked"` now uses a separate Restaurants row next to the split Food row.
+> - **PR description:** fixed the AC 17 markdown, updated the themes line now that `/update-vrt` has run, updated the test counts (21), and added before/after Category+Group screenshots.
+> - **AI log:** I kept it in this PR. It's updated to include the review fixes, and the new commit has the `[AI]` prefix. I made `f135a8299` myself, so I've left it rather than rewrite pushed history.
+> - **Mixed-sign legend follow-up:** agreed, I'll suggest it as a follow-up issue.
+>
+> Could you re-review the latest commit?
+
+**For the follow-up issue:** agents can't create issues in this repo, so file it yourself if you want it. Suggested title: "Hide a mixed-sign category's subcategories from the donut legend". Mention that the legend lists subcategories for a Budgeted category the donut draws as one whole piece.
+
+---
+
+_**User (2026-12-13 21:38:19Z)**_
+
+Wait, can you just give me the updated PR description with those updates so I can copy and paste? Also give me the comment to copy and paste after the updates. Then give me the commands to run again
+
+---
+
+_**Agent (claude-opus-5-5 2026-12-13 21:38:22Z)**_
+
+I'll apply the changes to the PR's current description, the one you already rewrote and posted, so your wording stays. It goes in a file you can copy from.
+
+_**Agent (claude-opus-5-5 2026-12-13 21:38:30Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Apply the review fixes to the PR body into a file
+
+```bash
+S=/tmp/claude-0/-workspaces-actual-budget/2e51f2cb-5f99-4496-8e36-145e8d2f9824/scratchpad; python3 - "$S/pr201-body.md" pr-201-updated-description.md <<'EOF'
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+b = open(src).read()
+reps = [
+ ('`donutRings.test.ts` › "gives an unchecked subcategory no piece" (the spreadsheet leaving it out is covered by #151\'s `subcategories.test.ts` › "gives an unchecked subcategory no segment")',
+  '#151\'s `subcategories.test.ts` › "gives an unchecked subcategory no segment" (the report leaves an unchecked subcategory out of its parent\'s row, so the donut never sees it)'),
+ ('Manual: *Compared a Category+Group donut on `master` and on this branch → same',
+  'Manual: compared a Category+Group donut on `master` and on this branch → same (screenshots below)'),
+ ('All `donutRings.test.ts` tests (22)', 'All `donutRings.test.ts` tests (21)'),
+ ('donutRings.test.ts` (22 tests)', 'donutRings.test.ts` (21 tests)'),
+ ("- **Light and dark themes:** the VRTs cover all three themes once they're generated.",
+  "- **Light and dark themes:** covered by the VRTs, which `/update-vrt` generated for all three themes (commit d04557d6d). I looked at the 6 screenshots in that commit.\n\n**Category+Group donut, before and after (AC 17):**\n\n| Before (`master`) | After (this branch) |\n|---|---|\n| [Liam: drag the screenshot here] | [Liam: drag the screenshot here] |"),
+]
+for old, new in reps:
+    n = b.count(old)
+    print(n, old[:60])
+    b = b.replace(old, new)
+open(dst, 'w').write(b)
+EOF
+grep -n "Liam\|\*\*\[" pr-201-updated-description.md | head
+```
+
+```text
+1 `donutRings.test.ts` › "gives an unchecked subcategory no pi
+1 Manual: *Compared a Category+Group donut on `master` and on 
+1 All `donutRings.test.ts` tests (22)
+1 donutRings.test.ts` (22 tests)
+1 - **Light and dark themes:** the VRTs cover all three themes
+100:| [Liam: drag the screenshot here] | [Liam: drag the screenshot here] |
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-13 21:38:41Z)**_
+
+All 5 replacements applied, each matching exactly once. The full updated description is in **[pr-201-updated-description.md](pr-201-updated-description.md)**: open it, select all, and paste it over PR #201's description. Before saving it on GitHub:
+- Drag your two Category+Group screenshots into the before/after table (line 100), replacing the two `[Liam: …]` placeholders.
+- The themes bullet says "I looked at the 6 screenshots in that commit". Only leave that in if you have.
+
+**Comment for Bennett** (post after the description is updated and the push below is done):
+
+Written for: Bennett, as your reply on PR #201.
+
+```markdown
+Thanks for the review. Changes in `16c607f1a`:
+- **Unchecked-subcategory test:** removed `"gives an unchecked subcategory no piece"`, since it couldn't fail. The donut never sees an unchecked subcategory because the report already leaves it out of the parent's row, so AC 12 now cites #151's `"gives an unchecked subcategory no segment"`, which tests exactly that.
+- **Duplicate `food` id:** `"keeps a category whole when all its subcategories are unchecked"` now uses a separate Restaurants row next to the split Food row.
+- **PR description:** fixed the AC 17 markdown, updated the themes line now that `/update-vrt` has run, updated the test counts (21), and added before/after Category+Group screenshots.
+- **AI log:** I kept it in this PR. It's updated to include the review fixes, and the new commit has the `[AI]` prefix. I made `f135a8299` myself, so I've left it rather than rewrite pushed history.
+- **Mixed-sign legend follow-up:** agreed, I'll suggest it as a follow-up issue.
+
+Could you re-review the latest commit?
+```
+
+**Commands** (run them after this reply, so the log includes it):
+
+```bash
+cd /workspaces/actual-budget
+rm -rf /tmp/specstory-152
+/app/.specstory/bin/specstory sync claude -s 2e51f2cb-5f99-4496-8e36-145e8d2f9824 --output-dir /tmp/specstory-152
+ls /tmp/specstory-152
+cp /tmp/specstory-152/*.md ai-logs/sprint4/tigerk9/2026-12-13_claude-code_issue-152-implementation.md
+git add ai-logs/sprint4/tigerk9/2026-12-13_claude-code_issue-152-implementation.md
+git commit -m "[AI] chore: update sprint 4 AI log for issue 152 review fixes (#152)"
+git push
+```
+
+`ls` should show one `.md` file. This pushes the test fix (`16c607f1a`) and the log update together.
+
+**Order:**
+1. Run the commands.
+2. Update the PR description.
+3. Post the comment.
+4. Wait for Bennett's re-approval on the latest commit.
+
+If you ask me anything else first, re-run the commands so the log stays complete. Then make a new commit with the same message, or amend the log commit if it isn't pushed yet.
