@@ -3,6 +3,7 @@
 exports[`Account sync > reconcile does rematch deleted transactions by default 1`] = `
 [
   {
+    "_has_attachment": 0,
     "account": "one",
     "amount": 0,
     "category": null,
@@ -27,6 +28,7 @@ exports[`Account sync > reconcile does rematch deleted transactions by default 1
     "transfer_id": null,
   },
   {
+    "_has_attachment": 0,
     "account": "one",
     "amount": 0,
     "category": null,
@@ -56,6 +58,7 @@ exports[`Account sync > reconcile does rematch deleted transactions by default 1
 exports[`Account sync > reconcile doesnt rematch deleted transactions if reimport disabled 1`] = `
 [
   {
+    "_has_attachment": 0,
     "account": "one",
     "amount": 0,
     "category": null,
@@ -85,6 +88,7 @@ exports[`Account sync > reconcile doesnt rematch deleted transactions if reimpor
 exports[`Account sync > reconcile handles transactions with undefined fields 1`] = `
 [
   {
+    "_has_attachment": 0,
     "account": "one",
     "amount": 0,
     "category": null,
@@ -109,6 +113,7 @@ exports[`Account sync > reconcile handles transactions with undefined fields 1`]
     "transfer_id": null,
   },
   {
+    "_has_attachment": 0,
     "account": "one",
     "amount": 2948,
     "category": null,

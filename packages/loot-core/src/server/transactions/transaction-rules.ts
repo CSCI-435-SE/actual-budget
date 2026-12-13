@@ -517,6 +517,9 @@ export function conditionsToAQL(
       } else {
         op = 'false';
       }
+    } else if (field === 'has_attachment' && op === 'is') {
+      field = '_has_attachment';
+      op = value ? 'true' : 'false';
     } else if (field === 'category_group') {
       field = 'category.group';
     }

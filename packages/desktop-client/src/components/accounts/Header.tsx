@@ -592,6 +592,10 @@ export function AccountHeader({
                           : []),
                         { name: 'export', text: t('Export') },
                         {
+                          name: 'export-attachments',
+                          text: t('Export attachments'),
+                        },
+                        {
                           name: 'toggle-net-worth-chart',
                           text: showNetWorthChart
                             ? t('Hide balance chart')
@@ -811,6 +815,7 @@ type AccountMenuProps = {
       | 'close'
       | 'reopen'
       | 'export'
+      | 'export-attachments'
       | 'remove-sorting'
       | 'toggle-reconciled'
       | 'toggle-net-worth-chart'
@@ -871,6 +876,10 @@ function AccountMenu({
             : t('Show reconciled transactions'),
         },
         { name: 'export', text: t('Export') },
+        {
+          name: 'export-attachments',
+          text: t('Export attachments'),
+        },
         ...(account && !account.closed
           ? canSync
             ? [

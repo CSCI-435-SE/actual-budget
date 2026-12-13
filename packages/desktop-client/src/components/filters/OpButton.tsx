@@ -9,12 +9,19 @@ import { friendlyOp } from '#util/rule';
 
 type OpButtonProps = {
   op: string;
+  label?: string;
   isSelected: boolean;
   onPress: () => void;
   style?: CSSProperties;
 };
 
-export function OpButton({ op, isSelected, style, onPress }: OpButtonProps) {
+export function OpButton({
+  op,
+  label,
+  isSelected,
+  style,
+  onPress,
+}: OpButtonProps) {
   return (
     <Button
       variant="bare"
@@ -31,7 +38,7 @@ export function OpButton({ op, isSelected, style, onPress }: OpButtonProps) {
       })}
       onPress={onPress}
     >
-      {friendlyOp(op)}
+      {label ?? friendlyOp(op)}
     </Button>
   );
 }
