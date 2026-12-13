@@ -238,17 +238,23 @@ describe('buildSubcategoryRings', () => {
     ]);
   });
 
-  it('gives an unchecked subcategory no piece', () => {
-    // Groceries is unchecked, so the report leaves it out of Food's row.
-    const { rings } = getRings([food, clothing], 'totalDebts');
-    expect(getPieces(rings, ['Groceries'])).toEqual([]);
-  });
-
+  // An unchecked subcategory is left out of its parent's row by the report
+  // itself (see subcategories.test.ts, "gives an unchecked subcategory no
+  // segment"), so the donut never sees it.
   it('keeps a category whole when all its subcategories are unchecked', () => {
-    // Its row then has no subcategories, like Clothing's.
-    const wholeFood = makeRow('food', 'Food', { totalDebts: -4500 });
-    const { rings } = getRings([wholeFood, food], 'totalDebts');
-    expect(rings?.outer[0]).toMatchObject({ name: 'Food', value: 4500 });
+    // Restaurants has subcategories, but none is checked, so its row has
+    // none, the same as a category without subcategories. Food is split,
+    // so the donut has two rings.
+    const restaurants = makeRow('restaurants', 'Restaurants', {
+      totalDebts: -2500,
+    });
+    const { rings } = getRings([food, restaurants], 'totalDebts');
+
+    expect(rings?.inner[1]).toMatchObject({
+      name: 'Restaurants',
+      value: 2500,
+    });
+    expect(getPieces(rings, ['Restaurants'])).toEqual([rings?.inner[1]]);
   });
 
   it('gives a subcategory checked without its parent a slice and a full-size piece', () => {
