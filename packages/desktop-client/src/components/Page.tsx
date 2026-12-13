@@ -8,6 +8,8 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
+import { appBackgroundStyle } from '#style';
+
 const HEADER_HEIGHT = 50;
 
 type PageHeaderProps = {
@@ -213,6 +215,7 @@ export function Page({ header, style, padding, children, footer }: PageProps) {
         ...styles.page,
         flex: 1,
         backgroundColor: theme.pageBackground,
+        ...appBackgroundStyle,
         ...style,
       }}
     >

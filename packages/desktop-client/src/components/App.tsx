@@ -27,6 +27,7 @@ import { addNotification } from '#notifications/notificationsSlice';
 import { loadGlobalPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector, useStore } from '#redux';
 import {
+  AppBackgroundStyle,
   CustomThemeStyle,
   FontSizeStyle,
   hasHiddenScrollbars,
@@ -241,6 +242,7 @@ export function App() {
                       <CustomThemeStyle />
                       <FontSizeStyle />
                       <IconSizeStyle />
+                      <AppBackgroundStyle />
                       <ErrorBoundary FallbackComponent={FatalError}>
                         <Modals />
                       </ErrorBoundary>

@@ -89,6 +89,10 @@ export async function saveGlobalPrefs(prefs: GlobalPrefs) {
     await asyncStorage.setItem('font-size', prefs.fontSize);
   }
 
+  if (prefs.appBackground !== undefined) {
+    await asyncStorage.setItem('app-background', prefs.appBackground);
+  }
+
   if (prefs.maxMonths !== undefined) {
     await asyncStorage.setItem('max-months', '' + prefs.maxMonths);
   }
@@ -161,6 +165,7 @@ export async function loadGlobalPrefs(): Promise<GlobalPrefs> {
     'floating-sidebar': floatingSidebar,
     'font-size': fontSize,
     'icon-size': iconSize,
+    'app-background': appBackground,
     'category-expanded-state': categoryExpandedState,
     'max-months': maxMonths,
     'document-dir': documentDir,
@@ -180,6 +185,7 @@ export async function loadGlobalPrefs(): Promise<GlobalPrefs> {
     'floating-sidebar',
     'font-size',
     'icon-size',
+    'app-background',
     'category-expanded-state',
     'max-months',
     'document-dir',
@@ -200,6 +206,7 @@ export async function loadGlobalPrefs(): Promise<GlobalPrefs> {
     floatingSidebar: floatingSidebar === 'true',
     fontSize: fontSize || '1',
     iconSize: iconSize || '1',
+    appBackground: appBackground || 'none',
     categoryExpandedState: stringToInteger(categoryExpandedState || '') || 0,
     maxMonths: stringToInteger(maxMonths || '') || 1,
     documentDir: documentDir || getDefaultDocumentDir(),

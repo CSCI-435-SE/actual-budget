@@ -26,6 +26,7 @@ import { loadPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector } from '#redux';
 
 import { AuthSettings } from './AuthSettings';
+import { BackgroundSettings } from './BackgroundSettings';
 import { Backups } from './Backups';
 import { BudgetTypeSettings } from './BudgetTypeSettings';
 import { EncryptionSettings } from './Encryption';
@@ -253,6 +254,7 @@ export function Settings() {
         <ThemeSettings />
         <FontSizeSettings />
         <IconSizeSettings />
+        <BackgroundSettings />
         <FormatSettings />
         <LanguageSettings />
         <AuthSettings />

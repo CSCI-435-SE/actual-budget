@@ -116,6 +116,7 @@ export type DarkTheme = 'dark' | 'midnight';
 export type GlobalPrefs = Partial<{
   fontSize: string;
   iconSize: string;
+  appBackground: string; // Preset id of the decorative app background, 'none' for a plain background
   floatingSidebar: boolean;
   maxMonths: number;
   categoryExpandedState: number;
@@ -153,6 +154,7 @@ export type GlobalPrefs = Partial<{
 export type GlobalPrefsJson = Partial<{
   'icon-size'?: GlobalPrefs['iconSize'];
   'font-size'?: GlobalPrefs['fontSize'];
+  'app-background'?: GlobalPrefs['appBackground'];
   'user-id'?: string;
   'user-key'?: string;
   'encrypt-keys'?: string;
