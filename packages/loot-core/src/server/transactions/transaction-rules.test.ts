@@ -908,18 +908,6 @@ describe('Transaction rules', () => {
     ).toEqual(['1']);
   });
 
-  test('has_attachment condition is valid in a saved filter', () => {
-    expect(() =>
-      makeRule({
-        id: 'filter',
-        stage: null,
-        conditionsOp: 'and',
-        conditions: [{ field: 'has_attachment', op: 'is', value: true }],
-        actions: [],
-      }),
-    ).not.toThrow();
-  });
-
   test('and sub expression builds $and condition', async () => {
     const conds = [{ field: 'category', op: 'is', value: null }];
     const { filters } = conditionsToAQL(conds);

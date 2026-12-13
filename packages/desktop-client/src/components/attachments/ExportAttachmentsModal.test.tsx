@@ -186,6 +186,57 @@ describe('ExportAttachmentsModal', () => {
     expect(modalsSlice.popModal).toHaveBeenCalledTimes(1);
   });
 
+  it('stops reading files when cancelled while files are being read', async () => {
+    listForExport.mockResolvedValue({
+      entries: [
+        makeEntry({ attachmentId: 'a1' }),
+        makeEntry({ attachmentId: 'a2', exportName: 'b.pdf' }),
+        makeEntry({ attachmentId: 'a3', exportName: 'c.pdf' }),
+      ],
+    });
+    let finishRead: (() => void) | undefined;
+    readAttachment.mockImplementationOnce(
+      ({ id }) =>
+        new Promise(resolve => {
+          finishRead = () =>
+            resolve({
+              attachment: { id } as TransactionAttachmentEntity,
+              data: PDF,
+            });
+        }),
+    );
+    renderModal();
+
+    await screen.findByText('Exporting attachment 1 of 3…');
+    expect(readAttachment).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    finishRead?.();
+
+    await waitFor(() => expect(modalsSlice.popModal).toHaveBeenCalledTimes(1));
+    // Give the export loop a chance to run on after the read resolves
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(readAttachment).toHaveBeenCalledTimes(1);
+    expect(saveFile).not.toHaveBeenCalled();
+    expect(notifications()).toEqual([]);
+    expect(modalsSlice.popModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an error and closes when the zip cannot be saved', async () => {
+    listForExport.mockResolvedValue({ entries: [makeEntry({})] });
+    saveFile.mockRejectedValue(new Error('disk full'));
+    renderModal();
+
+    await waitFor(() =>
+      expect(notifications()).toEqual([
+        expect.objectContaining({
+          type: 'error',
+          message: 'Could not export attachments.',
+        }),
+      ]),
+    );
+    expect(modalsSlice.popModal).toHaveBeenCalledTimes(1);
+  });
+
   it('asks before a large export and can be cancelled', async () => {
     listForExport.mockResolvedValue({
       entries: Array.from({ length: 501 }, (_, i) =>

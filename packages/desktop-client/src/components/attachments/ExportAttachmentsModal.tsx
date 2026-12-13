@@ -103,13 +103,23 @@ export function ExportAttachmentsModal({
       return;
     }
 
-    files[ATTACHMENTS_EXPORT_INDEX] = strToU8(buildAttachmentExportIndex(rows));
-    const zip = zipSync(files, { mtime: zipTimestamp() });
-    await window.Actual.saveFile(
-      zip,
-      `${fileNameBase(name)}-attachments.zip`,
-      t('Export attachments'),
-    );
+    try {
+      files[ATTACHMENTS_EXPORT_INDEX] = strToU8(
+        buildAttachmentExportIndex(rows),
+      );
+      const zip = zipSync(files, { mtime: zipTimestamp() });
+      await window.Actual.saveFile(
+        zip,
+        `${fileNameBase(name)}-attachments.zip`,
+        t('Export attachments'),
+      );
+    } catch {
+      notify('error', t('Could not export attachments.'));
+      if (!isCancelled.current) {
+        dispatch(popModal());
+      }
+      return;
+    }
 
     const missing = rows.filter(row => row.status === 'missing').length;
     const included = rows.length - missing;

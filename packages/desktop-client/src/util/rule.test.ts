@@ -1,6 +1,6 @@
 import type { RuleEntity } from '@actual-app/core/types/models';
 
-import { duplicateRule } from '#util/rule';
+import { duplicateRule, friendlyBooleanFilter } from '#util/rule';
 
 const rule: RuleEntity = {
   id: 'rule-1',
@@ -56,5 +56,21 @@ describe('duplicateRule', () => {
     expect(copy.actions).toEqual([
       { op: 'set', field: 'category', value: null, type: 'id' },
     ]);
+  });
+});
+
+describe('friendlyBooleanFilter', () => {
+  it('names the attachment filter as a phrase', () => {
+    expect(friendlyBooleanFilter('has_attachment', true)).toBe(
+      'has attachment',
+    );
+    expect(friendlyBooleanFilter('has_attachment', false)).toBe(
+      'has no attachment',
+    );
+  });
+
+  it('leaves other boolean fields to the default wording', () => {
+    expect(friendlyBooleanFilter('cleared', true)).toBeNull();
+    expect(friendlyBooleanFilter('reconciled', false)).toBeNull();
   });
 });
