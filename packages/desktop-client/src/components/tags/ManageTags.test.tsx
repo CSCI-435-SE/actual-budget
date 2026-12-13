@@ -28,9 +28,24 @@ const tags: TagEntity[] = [
 const createRenameTagMock = () =>
   vi.fn(async ({ id }: { id: string; tag: string }) => id);
 
+const createCreateTagMock = () =>
+  vi.fn(
+    async ({
+      tag,
+      color,
+      description,
+    }: Omit<TagEntity, 'id'>): Promise<TagEntity> => ({
+      id: 'new-tag-id',
+      tag,
+      color,
+      description,
+    }),
+  );
+
 describe('ManageTags', () => {
   let store: ReturnType<typeof configureTestAppStore>;
   let renameTag: ReturnType<typeof createRenameTagMock>;
+  let createTag: ReturnType<typeof createCreateTagMock>;
 
   async function renderManageTags(
     getCounts: () => Promise<Record<string, number>>,
@@ -39,6 +54,7 @@ describe('ManageTags', () => {
       'tags-get': async () => tags,
       'tags-get-counts': getCounts,
       'tags-rename': renameTag,
+      'tags-create': createTag,
     });
 
     const queryClient = createTestQueryClient();
@@ -57,6 +73,7 @@ describe('ManageTags', () => {
 
   beforeEach(async () => {
     renameTag = createRenameTagMock();
+    createTag = createCreateTagMock();
     await renderManageTags(async () => ({ Reimbursable: 3, Work: 0 }));
   });
 
@@ -201,5 +218,86 @@ describe('ManageTags', () => {
     // No editor is left open anywhere: the navigator would otherwise carry
     // editing on to the next row's tag field
     expect(screen.queryAllByTestId('tag')).toHaveLength(0);
+  });
+
+  describe('creating a tag', () => {
+    async function fillNewTagRow(name: string, description?: string) {
+      await userEvent.click(screen.getByText('Add New'));
+      await userEvent.type(screen.getByPlaceholderText('New tag'), name);
+
+      if (description !== undefined) {
+        // The description cell only becomes an input once it is focused
+        await userEvent.tab();
+        await userEvent.type(
+          await screen.findByPlaceholderText('Tag description'),
+          description,
+        );
+      }
+    }
+
+    it('keeps the description when submitting with Enter', async () => {
+      await fillNewTagRow('pet-supplies', 'Food and vet visits');
+
+      await userEvent.keyboard('{Enter}');
+      await act(() => Promise.resolve());
+
+      expect(createTag).toHaveBeenCalledTimes(1);
+      expect(createTag).toHaveBeenCalledWith({
+        tag: 'pet-supplies',
+        color: null,
+        description: 'Food and vet visits',
+      });
+    });
+
+    it('keeps the description when submitting with the Add button', async () => {
+      await fillNewTagRow('pet-supplies', 'Food and vet visits');
+
+      await userEvent.click(screen.getByTestId('add-button'));
+      await act(() => Promise.resolve());
+
+      expect(createTag).toHaveBeenCalledTimes(1);
+      expect(createTag).toHaveBeenCalledWith({
+        tag: 'pet-supplies',
+        color: null,
+        description: 'Food and vet visits',
+      });
+    });
+
+    it('creates the tag from Enter in the tag field', async () => {
+      await fillNewTagRow('pet-supplies');
+
+      await userEvent.keyboard('{Enter}');
+      await act(() => Promise.resolve());
+
+      expect(createTag).toHaveBeenCalledTimes(1);
+      expect(createTag).toHaveBeenCalledWith({
+        tag: 'pet-supplies',
+        color: null,
+        description: '',
+      });
+    });
+
+    it('keeps a description committed by tabbing out of the cell', async () => {
+      await fillNewTagRow('pet-supplies', 'Food and vet visits');
+
+      await userEvent.tab();
+      await userEvent.click(screen.getByTestId('add-button'));
+      await act(() => Promise.resolve());
+
+      expect(createTag).toHaveBeenCalledWith({
+        tag: 'pet-supplies',
+        color: null,
+        description: 'Food and vet visits',
+      });
+    });
+
+    it('does not create a tag whose name is already taken', async () => {
+      await fillNewTagRow('Work', 'Duplicate of an existing tag');
+
+      await userEvent.keyboard('{Enter}');
+      await act(() => Promise.resolve());
+
+      expect(createTag).not.toHaveBeenCalled();
+    });
   });
 });
