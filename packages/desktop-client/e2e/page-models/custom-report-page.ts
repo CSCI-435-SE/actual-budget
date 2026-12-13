@@ -33,6 +33,14 @@ export class CustomReportPage {
     await this.page.getByRole('button', { name: type, exact: true }).click();
   }
 
+  /** Changes the report's Split from `current` to `split`. */
+  async selectSplit(current: string, split: string) {
+    await this.pageContent
+      .getByRole('button', { name: current, exact: true })
+      .click();
+    await this.page.getByRole('button', { name: split, exact: true }).click();
+  }
+
   /** The data table row whose first column is exactly `name`. */
   getTableRow(name: string) {
     return this.pageContent.getByTestId('row').filter({

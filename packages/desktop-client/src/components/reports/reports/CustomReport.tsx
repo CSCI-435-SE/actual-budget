@@ -1072,7 +1072,8 @@ function CustomReportInner({
                     interval={interval}
                     showSubcategories={
                       (graphType === 'BarGraph' ||
-                        graphType === 'StackedBarGraph') &&
+                        graphType === 'StackedBarGraph' ||
+                        graphType === 'DonutGraph') &&
                       showsSubcategorySegments(balanceTypeOp)
                     }
                   />

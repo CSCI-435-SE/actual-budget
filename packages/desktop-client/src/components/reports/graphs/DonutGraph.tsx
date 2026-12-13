@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import type { CSSProperties } from 'react';
 
 import { theme } from '@actual-app/components/theme';
@@ -8,7 +8,6 @@ import type {
   DataEntity,
   GroupedEntity,
   IntervalEntity,
-  LegendEntity,
   RuleConditionEntity,
 } from '@actual-app/core/types/models';
 import { Pie, PieChart, Sector } from 'recharts';
@@ -18,7 +17,6 @@ import { FinancialText } from '#components/FinancialText';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { useRechartsAnimation } from '#components/reports/chart-theme';
 import { Container } from '#components/reports/Container';
-import { shadeColor } from '#components/reports/shadeColor';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useFormat } from '#hooks/useFormat';
@@ -26,6 +24,12 @@ import { useNavigate } from '#hooks/useNavigate';
 import { isTouchDevice } from '#util/isTouchDevice';
 
 import { adjustTextSize } from './adjustTextSize';
+import {
+  buildCategoryGroupRings,
+  buildSubcategoryRings,
+  getDonutValue,
+} from './donutRings';
+import type { DonutRings } from './donutRings';
 import { renderCustomLabel } from './renderCustomLabel';
 import { showActivity } from './showActivity';
 
@@ -58,38 +62,6 @@ const getDonutDimensions = (
     chartOuterRadius: minDim * (compact ? 0.36 : 0.42),
     compact,
   };
-};
-
-// ---------------------------------------------------------------------------
-// Color helpers
-// ---------------------------------------------------------------------------
-
-const buildColorMap = (
-  groupedData: GroupedEntity[],
-  legend: LegendEntity[],
-): Map<string, string> => {
-  const legendById = new Map(
-    legend.filter(l => l.id != null).map(l => [l.id, l.color]),
-  );
-
-  return groupedData.reduce((acc, group) => {
-    if (!group.id) return acc;
-
-    const groupColor = legendById.get(group.id);
-    if (!groupColor) return acc;
-
-    acc.set(group.id, groupColor);
-
-    // Fix 1: capture cats once to avoid group.categories.length on undefined
-    const cats = group.categories ?? [];
-    cats.forEach((cat, i) => {
-      if (!cat.id) return;
-      const shade = 0.15 + (i / Math.max(cats.length, 1)) * 0.5;
-      acc.set(cat.id, shadeColor(groupColor, shade));
-    });
-
-    return acc;
-  }, new Map<string, string>());
 };
 
 // ---------------------------------------------------------------------------
@@ -338,244 +310,161 @@ export function DonutGraph({
   const { data: accounts = [] } = useAccounts();
   const [pointer, setPointer] = useState('');
 
-  const getVal = (obj: GroupedEntity | IntervalEntity) => {
-    if (['totalDebts', 'netDebts'].includes(balanceTypeOp)) {
-      return -1 * obj[balanceTypeOp];
-    }
-    return obj[balanceTypeOp];
-  };
+  const getVal = (obj: GroupedEntity | IntervalEntity) =>
+    getDonutValue(obj, balanceTypeOp);
 
   const [activeIndex, setActiveIndex] = useState(0);
-  const [activeGroupIndex, setActiveGroupIndex] = useState(0);
-  const [activeCategoryIndex, setActiveCategoryIndex] = useState(0);
-  const [activeRing, setActiveRing] = useState<'group' | 'category'>(
-    'category',
-  );
+  const [activeInnerIndex, setActiveInnerIndex] = useState(0);
+  const [activeOuterIndex, setActiveOuterIndex] = useState(0);
+  const [activeRing, setActiveRing] = useState<'inner' | 'outer'>('outer');
 
-  const isCategoryGroup =
-    groupBy === 'CategoryGroup' && !!data.groupedData?.length;
-
-  const { adjustedGroupData, flatCategories } = useMemo(() => {
-    if (!isCategoryGroup || !data.groupedData) {
-      return { adjustedGroupData: [], flatCategories: [] };
-    }
-
-    const adjustedGroups = data.groupedData
-      .map(group => {
-        const visibleCats = group.categories ?? [];
-        return {
-          ...group,
-          totalAssets: visibleCats.reduce((sum, c) => sum + c.totalAssets, 0),
-          totalDebts: visibleCats.reduce((sum, c) => sum + c.totalDebts, 0),
-          totalTotals: visibleCats.reduce((sum, c) => sum + c.totalTotals, 0),
-          netAssets: visibleCats.reduce((sum, c) => sum + c.netAssets, 0),
-          netDebts: visibleCats.reduce((sum, c) => sum + c.netDebts, 0),
-        };
-      })
-      .filter(group =>
-        ['totalDebts', 'netDebts'].includes(balanceTypeOp)
-          ? -1 * group[balanceTypeOp] !== 0
-          : group[balanceTypeOp] !== 0,
-      );
-
-    return {
-      adjustedGroupData: adjustedGroups,
-      flatCategories: data.groupedData.flatMap(g => g.categories ?? []),
-    };
-  }, [isCategoryGroup, data.groupedData, balanceTypeOp]);
-
-  const colorMap = useMemo(
-    () =>
-      isCategoryGroup
-        ? buildColorMap(data.groupedData ?? [], data.legend ?? [])
-        : new Map<string, string>(),
-    [isCategoryGroup, data.groupedData, data.legend],
-  );
+  // Two rings: category groups around their categories, or categories
+  // around their own transactions and checked subcategories. Null keeps
+  // the single ring.
+  const rings: DonutRings | null =
+    groupBy === 'CategoryGroup' && data.groupedData?.length
+      ? buildCategoryGroupRings({
+          groupedData: data.groupedData,
+          legend: data.legend ?? [],
+          balanceTypeOp,
+        })
+      : groupBy === 'Category'
+        ? buildSubcategoryRings({
+            rows: data.data ?? [],
+            legend: data.legend ?? [],
+            balanceTypeOp,
+          })
+        : null;
 
   return (
     <Container style={style}>
       {(width, height) => {
         const { chartInnerRadius, chartMidRadius, chartOuterRadius, compact } =
-          getDonutDimensions(width, height, isCategoryGroup);
+          getDonutDimensions(width, height, !!rings);
 
         const showActiveShape = width >= 220 && height >= 130;
 
-        // ---------------------------------------------------------------
-        // Two-ring concentric donut (CategoryGroup mode)
-        // ---------------------------------------------------------------
-        if (isCategoryGroup) {
-          return (
-            data.groupedData && (
-              <div>
-                {!compact && <div style={{ marginTop: '15px' }} />}
-                <PieChart
-                  responsive
-                  width={width}
-                  height={height}
-                  style={{ cursor: pointer }}
-                >
-                  {/* Inner ring — Category Groups */}
-                  <Pie
-                    dataKey={val => getVal(val)}
-                    nameKey="name"
-                    {...animationProps}
-                    animationBegin={100}
-                    data={adjustedGroupData}
-                    innerRadius={chartInnerRadius}
-                    outerRadius={chartMidRadius}
-                    startAngle={90}
-                    endAngle={-270}
-                    shape={(props: PieSectorShapeProps) => {
-                      const { index } = props;
-                      const item = adjustedGroupData[index];
-                      const fill =
-                        colorMap.get(item?.id ?? item?.name ?? '') ??
-                        props.fill;
-                      const isActive =
-                        activeRing === 'group' && index === activeGroupIndex;
-                      if (isActive && showActiveShape) {
-                        return compact ? (
-                          <ActiveShapeMobile
-                            {...(props as unknown as ActiveShapeProps)}
-                            fill={fill}
-                            expandInward
-                            chartInnerRadius={chartInnerRadius}
-                            chartMidRadius={chartMidRadius}
-                            chartOuterRadius={chartOuterRadius}
-                          />
-                        ) : (
-                          <ActiveShapeDesktop
-                            {...(props as unknown as ActiveShapeProps)}
-                            fill={fill}
-                            expandInward
-                            chartInnerRadius={chartInnerRadius}
-                            chartMidRadius={chartMidRadius}
-                            chartOuterRadius={chartOuterRadius}
-                          />
-                        );
-                      }
-                      return <Sector {...props} fill={fill} />;
-                    }}
-                    onMouseLeave={() => setPointer('')}
-                    onMouseEnter={(_, index) => {
-                      if (!isTouchDevice()) {
-                        setActiveGroupIndex(index);
-                        setActiveRing('group');
-                      }
-                    }}
-                    onClick={(item: ClickablePieItem, index) => {
-                      if (isTouchDevice()) {
-                        setActiveGroupIndex(index);
-                        setActiveRing('group');
-                      }
-                      if (
-                        (!isTouchDevice() || activeGroupIndex === index) &&
-                        ((compact && showTooltip) || !compact)
-                      ) {
-                        showActivity({
-                          navigate,
-                          categories,
-                          accounts,
-                          balanceTypeOp,
-                          filters,
-                          showHiddenCategories,
-                          showOffBudget,
-                          type: 'totals',
-                          startDate: data.startDate,
-                          endDate: data.endDate,
-                          field: 'group',
-                          id: item.id,
-                          uncategorizedId: item.uncategorizedId,
-                        });
-                      }
-                    }}
-                  />
+        // One ring of a two-ring donut. Both rings start and end at the
+        // same angles and list their slices in the same order, so each
+        // inner slice lines up with its outer pieces.
+        const renderRing = (ring: 'inner' | 'outer') => {
+          const slices = rings?.[ring] ?? [];
+          const isInner = ring === 'inner';
+          const isActiveSlice = (index: number) =>
+            activeRing === ring &&
+            index === (isInner ? activeInnerIndex : activeOuterIndex);
+          const setActiveSlice = (index: number) => {
+            if (isInner) {
+              setActiveInnerIndex(index);
+            } else {
+              setActiveOuterIndex(index);
+            }
+            setActiveRing(ring);
+          };
 
-                  {/* Outer ring — Categories */}
-                  <Pie
-                    dataKey={val => getVal(val)}
-                    nameKey="name"
-                    {...animationProps}
-                    animationBegin={100}
-                    data={flatCategories}
-                    innerRadius={chartMidRadius}
-                    outerRadius={chartOuterRadius}
-                    startAngle={90}
-                    endAngle={-270}
-                    labelLine={false}
-                    label={e =>
-                      viewLabels && !compact ? customLabel(e) : null
-                    }
-                    shape={(props: PieSectorShapeProps) => {
-                      const { index } = props;
-                      const item = flatCategories[index];
-                      const fill =
-                        colorMap.get(item?.id ?? item?.name ?? '') ??
-                        props.fill;
-                      const isActive =
-                        activeRing === 'category' &&
-                        index === activeCategoryIndex;
-                      if (isActive && showActiveShape) {
-                        return compact ? (
-                          <ActiveShapeMobile
-                            {...(props as unknown as ActiveShapeProps)}
-                            fill={fill}
-                            expandInward={false}
-                            chartInnerRadius={chartInnerRadius}
-                            chartMidRadius={chartMidRadius}
-                            chartOuterRadius={chartOuterRadius}
-                          />
-                        ) : (
-                          <ActiveShapeDesktop
-                            {...(props as unknown as ActiveShapeProps)}
-                            fill={fill}
-                            expandInward={false}
-                            chartInnerRadius={chartInnerRadius}
-                            chartMidRadius={chartMidRadius}
-                            chartOuterRadius={chartOuterRadius}
-                          />
-                        );
-                      }
-                      return <Sector {...props} fill={fill} />;
-                    }}
-                    onMouseLeave={() => setPointer('')}
-                    onMouseEnter={(_, index) => {
-                      if (!isTouchDevice()) {
-                        setActiveCategoryIndex(index);
-                        setActiveRing('category');
-                        setPointer('pointer');
-                      }
-                    }}
-                    onClick={(item: ClickablePieItem, index) => {
-                      if (isTouchDevice()) {
-                        setActiveCategoryIndex(index);
-                        setActiveRing('category');
-                      }
-                      if (
-                        (!isTouchDevice() || activeCategoryIndex === index) &&
-                        ((compact && showTooltip) || !compact)
-                      ) {
-                        showActivity({
-                          navigate,
-                          categories,
-                          accounts,
-                          balanceTypeOp,
-                          filters,
-                          showHiddenCategories,
-                          showOffBudget,
-                          type: 'totals',
-                          startDate: data.startDate,
-                          endDate: data.endDate,
-                          field: 'category',
-                          id: item.id,
-                          uncategorizedId: item.uncategorizedId,
-                        });
-                      }
-                    }}
-                  />
-                </PieChart>
-              </div>
-            )
+          return (
+            <Pie
+              key={ring}
+              dataKey="value"
+              nameKey="name"
+              {...animationProps}
+              animationBegin={100}
+              data={slices}
+              innerRadius={isInner ? chartInnerRadius : chartMidRadius}
+              outerRadius={isInner ? chartMidRadius : chartOuterRadius}
+              startAngle={90}
+              endAngle={-270}
+              // Only the outer ring is labeled, so labels don't overlap.
+              labelLine={false}
+              label={e =>
+                !isInner && viewLabels && !compact ? customLabel(e) : null
+              }
+              shape={(props: PieSectorShapeProps) => {
+                const { index } = props;
+                const fill = slices[index]?.color ?? props.fill;
+                if (isActiveSlice(index) && showActiveShape) {
+                  return compact ? (
+                    <ActiveShapeMobile
+                      {...(props as unknown as ActiveShapeProps)}
+                      fill={fill}
+                      expandInward={isInner}
+                      chartInnerRadius={chartInnerRadius}
+                      chartMidRadius={chartMidRadius}
+                      chartOuterRadius={chartOuterRadius}
+                    />
+                  ) : (
+                    <ActiveShapeDesktop
+                      {...(props as unknown as ActiveShapeProps)}
+                      fill={fill}
+                      expandInward={isInner}
+                      chartInnerRadius={chartInnerRadius}
+                      chartMidRadius={chartMidRadius}
+                      chartOuterRadius={chartOuterRadius}
+                    />
+                  );
+                }
+                return <Sector {...props} fill={fill} />;
+              }}
+              onMouseLeave={() => setPointer('')}
+              onMouseEnter={(_, index) => {
+                if (!isTouchDevice()) {
+                  setActiveSlice(index);
+                  setPointer('pointer');
+                }
+              }}
+              onClick={(_, index) => {
+                // On touch screens the first tap selects a slice and the
+                // second opens it.
+                const wasActive = isActiveSlice(index);
+                if (isTouchDevice()) {
+                  setActiveSlice(index);
+                }
+                const slice = slices[index];
+                if (
+                  slice &&
+                  (!isTouchDevice() || wasActive) &&
+                  ((compact && showTooltip) || !compact)
+                ) {
+                  showActivity({
+                    navigate,
+                    categories,
+                    accounts,
+                    balanceTypeOp,
+                    filters,
+                    showHiddenCategories,
+                    showOffBudget,
+                    type: 'totals',
+                    startDate: data.startDate,
+                    endDate: data.endDate,
+                    field: slice.field,
+                    id: slice.id,
+                    uncategorizedId: slice.uncategorizedId,
+                    includeSubcategories: slice.includeSubcategories,
+                  });
+                }
+              }}
+            />
+          );
+        };
+
+        // ---------------------------------------------------------------
+        // Two-ring concentric donut (Category+Group, or Category with
+        // checked subcategories)
+        // ---------------------------------------------------------------
+        if (rings) {
+          return (
+            <div>
+              {!compact && <div style={{ marginTop: '15px' }} />}
+              <PieChart
+                responsive
+                width={width}
+                height={height}
+                style={{ cursor: pointer }}
+              >
+                {renderRing('inner')}
+                {renderRing('outer')}
+              </PieChart>
+            </div>
           );
         }
 
