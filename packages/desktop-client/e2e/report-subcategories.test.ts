@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import type { BudgetPage } from './page-models/budget-page';
@@ -184,6 +184,192 @@ test.describe('Subcategories in reports', () => {
           exact: true,
         }),
       ).toBeVisible();
+      await page.mouse.move(0, 0);
+      await expect(page).toMatchThemeScreenshots();
+    });
+  });
+
+  test.describe('in the donut graph', () => {
+    // The custom report's chart, and each of its rings: categories inside,
+    // their own transactions and subcategories outside.
+    const getChart = () =>
+      reportPage.pageContent.locator('.recharts-wrapper').first();
+    const getRings = () => getChart().locator('.recharts-pie');
+    const getSlices = (ring: number) =>
+      getRings().nth(ring).locator('.recharts-pie-sector');
+
+    // Where to point at a donut piece, relative to its top-left corner. A
+    // piece covering half the ring has the center of its bounding box in
+    // the donut's hole, where Playwright would aim by default, so this
+    // aims at the point inside the piece farthest from its edges.
+    const getPointInside = (slice: Locator) =>
+      slice
+        .locator('path')
+        .first()
+        .evaluate((path: SVGPathElement) => {
+          const box = path.getBBox();
+          const steps = 24;
+          const points: { x: number; y: number; inside: boolean }[] = [];
+          // One step past each side, so the edges of the box count as
+          // outside the piece.
+          for (let i = -1; i <= steps; i++) {
+            for (let j = -1; j <= steps; j++) {
+              const x = box.x + ((i + 0.5) * box.width) / steps;
+              const y = box.y + ((j + 0.5) * box.height) / steps;
+              points.push({
+                x,
+                y,
+                inside: path.isPointInFill(new DOMPoint(x, y)),
+              });
+            }
+          }
+          const outside = points.filter(point => !point.inside);
+          const distanceToEdge = (point: { x: number; y: number }) =>
+            Math.min(
+              ...outside.map(o => Math.hypot(o.x - point.x, o.y - point.y)),
+            );
+          const best = points
+            .filter(point => point.inside)
+            .reduce((a, b) => (distanceToEdge(b) > distanceToEdge(a) ? b : a));
+
+          const ctm = path.getScreenCTM();
+          const onScreen = ctm
+            ? new DOMPoint(best.x, best.y).matrixTransform(ctm)
+            : new DOMPoint(best.x, best.y);
+          const rect = path.getBoundingClientRect();
+          return { x: onScreen.x - rect.left, y: onScreen.y - rect.top };
+        });
+
+    // Hovers a piece, retrying while the donut animates into place.
+    const hoverSlice = async (slice: Locator, expectedText: string[]) => {
+      await expect(async () => {
+        await slice
+          .locator('path')
+          .first()
+          .hover({ position: await getPointInside(slice), timeout: 2000 });
+        for (const text of expectedText) {
+          await expect(getChart()).toContainText(text, { timeout: 1000 });
+        }
+      }).toPass();
+    };
+
+    const clickSlice = async (slice: Locator) => {
+      await expect(getSlices(1)).toHaveCount(2);
+      await slice
+        .locator('path')
+        .first()
+        .click({ position: await getPointInside(slice) });
+    };
+
+    test.beforeEach(async () => {
+      // Ticking Food ticks Dining Out with it.
+      await reportPage.checkOnlyCategories(['Food']);
+      await expect(reportPage.getCategoryCheckbox('Dining Out')).toBeChecked();
+      await reportPage.selectViz('Donut Graph');
+    });
+
+    test('rings a parent with a piece per subcategory', async () => {
+      await reportPage.showLegendButton.click();
+      await reportPage.showLabelsButton.click();
+      await expect(
+        page.locator('#custom-report-content').getByText('Dining Out', {
+          exact: true,
+        }),
+      ).toBeVisible();
+
+      await expect(getRings()).toHaveCount(2);
+      // Food's own spending, then Dining Out
+      await expect(getSlices(1)).toHaveCount(2);
+      // Only the outer ring is labeled, so labels don't overlap: Food's own
+      // 45.00 and Dining Out's 42.50 of 87.50, and no 100% for Food's slice.
+      const percentLabels = getChart().getByText(/^\d+%$/);
+      await expect(percentLabels).toHaveText(['51%', '49%']);
+
+      await page.mouse.move(0, 0);
+      await expect(page).toMatchThemeScreenshots();
+    });
+
+    test("shows a piece's name and amount when hovered", async () => {
+      // Food's own 45.00 first, then Dining Out's 42.50
+      await hoverSlice(getSlices(1).nth(0), ['Not in a subcategory', '45.00']);
+      await hoverSlice(getSlices(1).nth(1), ['Dining Out', '42.50']);
+      // The pieces add up to Food's slice.
+      await hoverSlice(getSlices(0).nth(0), ['Food', '87.50']);
+    });
+
+    test("opens only a subcategory's transactions from its piece", async () => {
+      await clickSlice(getSlices(1).nth(1));
+
+      await expect(page).toHaveURL(/\/accounts/);
+      const rows = page.getByTestId('transaction-table').getByTestId('row');
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText('Kroger');
+    });
+
+    test("opens only the parent's own transactions from its piece", async () => {
+      await clickSlice(getSlices(1).nth(0));
+
+      await expect(page).toHaveURL(/\/accounts/);
+      const rows = page.getByTestId('transaction-table').getByTestId('row');
+      await expect(rows.first()).toContainText('Food');
+      await expect(rows.filter({ hasText: 'Dining Out' })).toHaveCount(0);
+      await expect(rows.filter({ hasText: 'Kroger' })).toHaveCount(0);
+    });
+
+    test('opens the parent and its subcategories from its slice', async () => {
+      await clickSlice(getSlices(0).nth(0));
+
+      await expect(page).toHaveURL(/\/accounts/);
+      const rows = page.getByTestId('transaction-table').getByTestId('row');
+      await expect(rows.filter({ hasText: 'Kroger' })).toHaveCount(1);
+      await expect(
+        rows.filter({ hasText: 'Food' }).filter({ hasNotText: 'Kroger' }),
+      ).not.toHaveCount(0);
+    });
+
+    test('keeps a single ring for net balance types', async () => {
+      await expect(getRings()).toHaveCount(2);
+      // Net itself isn't offered for the donut.
+      await reportPage.selectBalanceType('Payment', 'Net Payment');
+      await expect(getRings()).toHaveCount(1);
+    });
+
+    test('shows both rings in a dashboard widget', async () => {
+      await reportPage.saveNewReport('Food donut with Dining Out');
+
+      const reportsPage = await navigation.goToReportsPage();
+      await reportsPage.waitToLoad();
+      const widget = reportsPage.pageContent
+        .getByRole('button')
+        .filter({ hasText: 'Food donut with Dining Out' });
+      // New widgets go at the bottom, and cards are only drawn once
+      // they're scrolled into view.
+      await page.mouse.move(700, 400);
+      await expect(async () => {
+        await page.mouse.wheel(0, 1000);
+        await expect(widget).toBeVisible({ timeout: 1000 });
+      }).toPass();
+
+      await expect(widget.locator('.recharts-pie')).toHaveCount(2);
+      // Dining Out's piece is drawn in a shade of Food's color.
+      await expect
+        .poll(() =>
+          widget
+            .locator('.recharts-pie-sector path')
+            .evaluateAll(paths =>
+              paths.some(path =>
+                path.getAttribute('fill')?.startsWith('color-mix('),
+              ),
+            ),
+        )
+        .toBe(true);
+    });
+
+    test('keeps the Category+Group donut as it was', async () => {
+      await reportPage.selectSplit('Category', 'Category+Group');
+      await reportPage.showLabelsButton.click();
+      await expect(getRings()).toHaveCount(2);
+
       await page.mouse.move(0, 0);
       await expect(page).toMatchThemeScreenshots();
     });
