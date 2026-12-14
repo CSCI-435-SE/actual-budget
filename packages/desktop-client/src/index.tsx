@@ -26,6 +26,7 @@ import { aqlQuery } from './queries/aqlQuery';
 import { configureAppStore } from './redux/store';
 import * as transactionsSlice from './transactions/transactionsSlice';
 import { redo, undo } from './undo';
+import { installUndoShortcut } from './undo/keyboardShortcut';
 import * as usersSlice from './users/usersSlice';
 
 const queryClient = new QueryClient();
@@ -56,15 +57,6 @@ async function uploadFile(filename: string, contents: ArrayBuffer) {
     filename,
     contents,
   });
-}
-
-function inputFocused(e: KeyboardEvent) {
-  const target = e.target as HTMLElement | null;
-  return (
-    target?.tagName === 'INPUT' ||
-    target?.tagName === 'TEXTAREA' ||
-    target?.isContentEditable === true
-  );
 }
 
 // Expose this to the main process to menu items can access it
@@ -118,25 +110,15 @@ declare global {
 }
 
 document.addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey) {
-    // Cmd/Ctrl+o
-    if (e.key === 'o') {
-      e.preventDefault();
-      window.__actionsForMenu.closeBudget();
-    }
-    // Cmd/Ctrl+z
-    else if (e.key.toLowerCase() === 'z') {
-      if (inputFocused(e)) {
-        return;
-      }
-      e.preventDefault();
-      if (e.shiftKey) {
-        // Redo
-        window.__actionsForMenu.redo();
-      } else {
-        // Undo
-        window.__actionsForMenu.undo();
-      }
-    }
+  // Cmd/Ctrl+o
+  if ((e.metaKey || e.ctrlKey) && e.key === 'o') {
+    e.preventDefault();
+    window.__actionsForMenu.closeBudget();
   }
+});
+
+// Cmd/Ctrl+z (undo) and Cmd/Ctrl+Shift+z (redo)
+installUndoShortcut({
+  undo: () => window.__actionsForMenu.undo(),
+  redo: () => window.__actionsForMenu.redo(),
 });
