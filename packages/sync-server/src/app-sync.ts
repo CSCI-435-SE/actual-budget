@@ -15,6 +15,7 @@ import express from 'express';
 import { v4 as uuidv4 } from 'uuid';
 
 import { getAccountDb } from './account-db';
+import { recordAttachmentRefs } from './app-sync/attachment-refs';
 import { attachmentsRouter } from './app-sync/attachments';
 import { FileNotFound } from './app-sync/errors';
 import { requireFileAccess, requireFileOwner } from './app-sync/file-access';
@@ -170,6 +171,10 @@ app.post('/sync', async (req, res): Promise<void> => {
     res.send(errorMessage);
     return;
   }
+
+  // Before the messages are stored, so a failure here makes the client
+  // retry rather than leaving stored messages the references never saw
+  recordAttachmentRefs(currentFile.id, messages);
 
   const { trie, newMessages } = simpleSync.sync(messages, since, groupId);
 
