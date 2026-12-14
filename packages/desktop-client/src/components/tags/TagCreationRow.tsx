@@ -144,8 +144,12 @@ export const TagCreationRow = ({ onClose, tags }: TagCreationRowProps) => {
               : { fontStyle: 'italic', color: theme.tableTextLight }
           }
           inputProps={{
+            // Commit on every keystroke, like the tag field above. onUpdate
+            // would only commit on Enter, Tab or blur, which onKeyDown — bound
+            // here in the capture phase — runs ahead of, so submitting with
+            // Enter would create the tag with the description still empty.
             value: description || '',
-            onUpdate: setDescription,
+            onChange: e => setDescription(e.target.value),
             onKeyDownCapture: onKeyDown,
             placeholder: t('Tag description'),
           }}

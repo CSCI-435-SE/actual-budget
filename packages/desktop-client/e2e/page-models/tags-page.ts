@@ -48,9 +48,7 @@ export class TagsPage {
         .fill(description);
     }
 
-    // Use the Add button rather than Enter: Enter in the description cell
-    // currently creates the tag before the typed description is saved
-    await this.newTagRow.getByTestId('add-button').click();
+    await this.page.keyboard.press('Enter');
     await this.getTagRow(name).waitFor();
   }
 
