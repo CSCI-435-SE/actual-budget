@@ -141,4 +141,76 @@ describe('global preferences', () => {
       expect(prefs.iconSize).toBe('1');
     });
   });
+
+  describe('app-background', () => {
+    // Backs setItem/multiGet with one in-memory map so a load reads back
+    // exactly what the preceding save wrote.
+    function backStorageWithMemory() {
+      const stored = new Map<string, unknown>();
+      vi.mocked(asyncStorage.setItem).mockImplementation(async (key, value) => {
+        stored.set(key, value);
+      });
+      vi.mocked(asyncStorage.multiGet).mockImplementation(async keys =>
+        Object.fromEntries(keys.map(key => [key, stored.get(key)])),
+      );
+    }
+
+    it('saves app-background to asyncStorage', async () => {
+      await runHandler(saveGlobalPrefs, { appBackground: 'aurora' });
+
+      expect(vi.mocked(asyncStorage.setItem)).toHaveBeenCalledWith(
+        'app-background',
+        'aurora',
+      );
+    });
+
+    it('does not write app-background when saving other prefs', async () => {
+      await runHandler(saveGlobalPrefs, { iconSize: '1.25' });
+
+      expect(vi.mocked(asyncStorage.setItem)).not.toHaveBeenCalledWith(
+        'app-background',
+        expect.anything(),
+      );
+    });
+
+    it('loads app-background from asyncStorage', async () => {
+      vi.mocked(asyncStorage.multiGet).mockResolvedValue({
+        'app-background': 'grid',
+      });
+
+      const prefs = await runHandler(loadGlobalPrefs, undefined);
+
+      expect(prefs.appBackground).toBe('grid');
+    });
+
+    it.each(['none', 'aurora', 'horizon', 'dots', 'grid'])(
+      'round-trips app-background %s through save and load',
+      async appBackground => {
+        backStorageWithMemory();
+
+        await runHandler(saveGlobalPrefs, { appBackground });
+        const prefs = await runHandler(loadGlobalPrefs, undefined);
+
+        expect(prefs.appBackground).toBe(appBackground);
+      },
+    );
+
+    it('falls back to none when app-background is not set', async () => {
+      vi.mocked(asyncStorage.multiGet).mockResolvedValue({});
+
+      const prefs = await runHandler(loadGlobalPrefs, undefined);
+
+      expect(prefs.appBackground).toBe('none');
+    });
+
+    it('falls back to none when app-background is empty', async () => {
+      vi.mocked(asyncStorage.multiGet).mockResolvedValue({
+        'app-background': '',
+      });
+
+      const prefs = await runHandler(loadGlobalPrefs, undefined);
+
+      expect(prefs.appBackground).toBe('none');
+    });
+  });
 });

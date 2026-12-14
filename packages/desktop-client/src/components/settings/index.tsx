@@ -254,7 +254,8 @@ export function Settings() {
         <ThemeSettings />
         <FontSizeSettings />
         <IconSizeSettings />
-        <BackgroundSettings />
+        {/* Mobile pages don't draw the app background, so hide it there */}
+        {!isNarrowWidth && <BackgroundSettings />}
         <FormatSettings />
         <LanguageSettings />
         <AuthSettings />
