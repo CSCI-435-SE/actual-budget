@@ -243,7 +243,9 @@ describe('adding an attachment', () => {
     expect(server.remove).toHaveBeenCalledWith(server.upload.mock.calls[0][0]);
   });
 
-  it('keeps both attachments when two devices add one at the same time', async () => {
+  // Attachment ids are unique, so a row from another device never replaces
+  // one added here. This doesn't add the two at the same moment.
+  it('keeps an attachment from another device alongside one added here', async () => {
     const mine = await add();
     await receiveServerRow('from-other-device');
 
