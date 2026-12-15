@@ -14,8 +14,11 @@ import type { Request, Response } from 'express';
 import express from 'express';
 import { v4 as uuidv4 } from 'uuid';
 
-import { getAccountDb, isAdmin } from './account-db';
+import { getAccountDb } from './account-db';
+import { recordAttachmentRefs } from './app-sync/attachment-refs';
+import { attachmentsRouter } from './app-sync/attachments';
 import { FileNotFound } from './app-sync/errors';
+import { requireFileAccess, requireFileOwner } from './app-sync/file-access';
 import {
   File,
   FilesService,
@@ -26,7 +29,6 @@ import {
   validateUploadedFile,
 } from './app-sync/validation';
 import { config } from './load-config';
-import * as UserService from './services/user-service';
 import * as simpleSync from './sync-simple';
 import {
   errorMiddleware,
@@ -58,6 +60,7 @@ app.use(
   }),
 );
 app.use(express.json({ limit: `${config.get('upload.fileSizeLimitMB')}mb` }));
+app.use('/attachments', attachmentsRouter);
 
 export { app as handlers };
 
@@ -116,25 +119,6 @@ const verifyFileExists = (
   }
 };
 
-function requireFileOwner(file: File, userId: string) {
-  const isOwner = file.owner === userId;
-  const isServerAdmin = isAdmin(userId);
-  if (isOwner || isServerAdmin) {
-    return null;
-  }
-  return 'file-access-not-allowed';
-}
-
-function requireFileAccess(file: File, userId: string) {
-  if (requireFileOwner(file, userId) === null) {
-    return null;
-  }
-  if (UserService.countUserAccess(file.id, userId) > 0) {
-    return null;
-  }
-  return 'file-access-not-allowed';
-}
-
 app.post('/sync', async (req, res): Promise<void> => {
   let requestPb;
   try {
@@ -187,6 +171,10 @@ app.post('/sync', async (req, res): Promise<void> => {
     res.send(errorMessage);
     return;
   }
+
+  // Before the messages are stored, so a failure here makes the client
+  // retry rather than leaving stored messages the references never saw
+  recordAttachmentRefs(currentFile.id, messages);
 
   const { trie, newMessages } = simpleSync.sync(messages, since, groupId);
 

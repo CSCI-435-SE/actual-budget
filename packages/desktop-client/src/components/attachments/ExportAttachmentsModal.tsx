@@ -161,6 +161,18 @@ export function ExportAttachmentsModal({
           query: getQuery(),
         });
         if (!('entries' in result)) {
+          if (result.error.reason === 'offline') {
+            if (isCurrent) {
+              notify(
+                'error',
+                t(
+                  "Could not export attachments because the sync server can't be reached. Check your connection and try again.",
+                ),
+              );
+              dispatch(popModal());
+            }
+            return;
+          }
           throw new Error(result.error.reason);
         }
         entries = result.entries;

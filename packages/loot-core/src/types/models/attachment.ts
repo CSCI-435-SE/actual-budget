@@ -6,9 +6,15 @@ export type AttachmentMimeType =
   | 'image/webp'
   | 'application/pdf';
 
-// Where the attachment's file is stored. Only 'local' (this device) exists
-// today; the column leaves room for server storage later.
-export type AttachmentStorage = 'local';
+// Where the attachment's file is stored: on this device ('local', #154) or
+// on the budget's sync server ('server', #180). Server rows sync between
+// devices; local rows stay on this device.
+export type AttachmentStorage = 'local' | 'server';
+
+// For a local attachment in a budget that stores attachments on the server:
+// 'pending' until it has been uploaded, 'failed' once uploading has failed
+// too many times and stopped retrying on its own
+export type AttachmentUploadState = 'pending' | 'failed';
 
 export type TransactionAttachmentEntity = {
   id: string;
@@ -25,4 +31,6 @@ export type TransactionAttachmentEntity = {
   // it is live. Cleanup deletes the file once this is past the grace period.
   deleted_at?: number | null;
   tombstone?: boolean;
+  // Not stored: added by `attachment-list` (see AttachmentUploadState)
+  upload_state?: AttachmentUploadState;
 };

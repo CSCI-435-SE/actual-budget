@@ -18,6 +18,7 @@ import * as pluggai from './app-pluggyai/app-pluggyai';
 import * as secretApp from './app-secrets';
 import * as simpleFinApp from './app-simplefin/app-simplefin';
 import * as syncApp from './app-sync';
+import { scheduleAttachmentCleanup } from './app-sync/attachment-cleanup';
 import { config } from './load-config';
 
 const app = express();
@@ -219,6 +220,8 @@ export async function run() {
       console.error(err);
     }
   }
+
+  scheduleAttachmentCleanup();
 
   if (config.get('https.key') && config.get('https.cert')) {
     const https = await import('node:https');

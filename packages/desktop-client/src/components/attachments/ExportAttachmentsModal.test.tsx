@@ -221,6 +221,23 @@ describe('ExportAttachmentsModal', () => {
     expect(modalsSlice.popModal).toHaveBeenCalledTimes(1);
   });
 
+  it('says when attachments on the sync server cannot be reached', async () => {
+    listForExport.mockResolvedValue({ error: { reason: 'offline' } });
+    renderModal();
+
+    await waitFor(() =>
+      expect(notifications()).toEqual([
+        expect.objectContaining({
+          type: 'error',
+          message: expect.stringMatching(/sync server can't be reached/),
+        }),
+      ]),
+    );
+    expect(modalsSlice.popModal).toHaveBeenCalledTimes(1);
+    expect(readAttachment).not.toHaveBeenCalled();
+    expect(saveFile).not.toHaveBeenCalled();
+  });
+
   it('shows an error and closes when the zip cannot be saved', async () => {
     listForExport.mockResolvedValue({ entries: [makeEntry({})] });
     saveFile.mockRejectedValue(new Error('disk full'));

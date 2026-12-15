@@ -200,6 +200,25 @@ describe('the snapshot uploaded to the sync server', () => {
     expect(await attachmentRowIds(localDb)).toEqual([attachment.id]);
     expect(attachmentFiles(documentDir)).toEqual([attachment.id]);
   });
+
+  it('keeps rows of files stored on the server, so a re-download keeps them (#180)', async () => {
+    const local = await addAttachment('receipt.pdf', PDF);
+    db.runQuery(
+      `INSERT INTO transaction_attachments
+         (id, transaction_id, file_name, mime_type, size, storage, created_at, tombstone)
+         VALUES ('on-server', 'trans1', 'server.pdf', 'application/pdf', 9, 'server', 1, 0)`,
+    );
+    await saveBudgetToDisk(documentDir);
+
+    const exported = await exportBuffer({ includeAttachments: false });
+    const entries = safeUnzip(exported!.data);
+
+    expect(Object.keys(entries).sort()).toEqual(['db.sqlite', 'metadata.json']);
+    expect(await attachmentRowIds(entries['db.sqlite'])).toEqual(['on-server']);
+    expect(await attachmentRowIds(entries['db.sqlite'])).not.toContain(
+      local.id,
+    );
+  });
 });
 
 describe('importing a budget', () => {

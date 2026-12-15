@@ -10,7 +10,7 @@ import * as sqlite from '#platform/server/sqlite';
 import * as monthUtils from '#shared/months';
 
 import {
-  clearAttachmentRows,
+  clearLocalAttachmentRows,
   clearRemovedAttachmentRows,
   collectAttachmentEntries,
   restoreAttachmentEntries,
@@ -149,9 +149,10 @@ export async function resetSyncState(newKeyState) {
 }
 
 // `includeAttachments` is true for the user's own export, which keeps the
-// attachment rows and adds their files. The snapshot uploaded to the sync
-// server passes false: attachments stay on this device, so their rows are
-// removed from the uploaded copy.
+// attachment rows and adds the files stored on this device. The snapshot
+// uploaded to the sync server passes false: device files stay on this
+// device, so their rows are removed from the uploaded copy, while rows of
+// files stored on the server are kept.
 export async function exportBuffer({
   includeAttachments,
 }: {
@@ -191,7 +192,7 @@ export async function exportBuffer({
       attachmentEntries = await collectAttachmentEntries(id, memDb);
       clearRemovedAttachmentRows(memDb);
     } else {
-      clearAttachmentRows(memDb);
+      clearLocalAttachmentRows(memDb);
     }
 
     const dbContent = await sqlite.exportDatabase(memDb);

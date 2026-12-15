@@ -36,6 +36,8 @@ export function formatAttachmentSize(bytes: number): string {
 export function canRetryAttachmentError(error: AttachmentUploadError) {
   return (
     error.reason === 'save-failed' ||
+    error.reason === 'offline' ||
+    error.reason === 'upload-failed' ||
     error.reason === 'read-failed' ||
     error.reason === 'unexpected'
   );
@@ -60,6 +62,14 @@ export function useAttachmentErrorMessage() {
         return t('No budget is open.');
       case 'read-failed':
         return t("The file couldn't be read.");
+      case 'offline':
+        return t(
+          "The sync server can't be reached. Check your connection and try again.",
+        );
+      case 'unauthorized':
+        return t('Your sync server session has expired. Sign in again.');
+      case 'upload-failed':
+        return t("The file couldn't be uploaded to the sync server.");
       case 'save-failed':
       case 'unexpected':
       default:

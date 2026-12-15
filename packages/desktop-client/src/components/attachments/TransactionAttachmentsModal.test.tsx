@@ -4,7 +4,10 @@ import {
 } from '@actual-app/core/platform/client/connection';
 import { ATTACHMENT_MAX_SIZE } from '@actual-app/core/shared/attachments';
 import type { Handlers } from '@actual-app/core/types/handlers';
-import type { TransactionAttachmentEntity } from '@actual-app/core/types/models';
+import type {
+  AttachmentUploadState,
+  TransactionAttachmentEntity,
+} from '@actual-app/core/types/models';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Mock } from 'vitest';
@@ -26,6 +29,10 @@ let attachments: TransactionAttachmentEntity[];
 let addAttachment: Mock<Handlers['attachment-add']>;
 let removeAttachment: Mock<Handlers['attachment-remove']>;
 let restoreAttachment: Mock<Handlers['attachment-restore']>;
+let retryUpload: Mock<Handlers['attachment-retry-upload']>;
+let storageInfo: Awaited<ReturnType<Handlers['attachments-storage-mode']>>;
+// Upload states `attachment-list` reports, by attachment id
+let uploadStates: Record<string, AttachmentUploadState>;
 // Attachments removed in this test, which restore can bring back
 let removed: TransactionAttachmentEntity[];
 
@@ -72,6 +79,12 @@ function attachedFiles() {
 beforeEach(() => {
   attachments = [];
   removed = [];
+  uploadStates = {};
+  storageInfo = { mode: 'local', reason: 'no-server' };
+  retryUpload = vi.fn<Handlers['attachment-retry-upload']>(async ({ id }) => {
+    delete uploadStates[id];
+    return { uploaded: true };
+  });
   addAttachment = vi.fn<Handlers['attachment-add']>(
     async ({ fileName, data }) => {
       const attachment = makeAttachment({
@@ -116,6 +129,13 @@ beforeEach(() => {
     'attachment-add': addAttachment,
     'attachment-remove': removeAttachment,
     'attachment-restore': restoreAttachment,
+    'attachment-retry-upload': retryUpload,
+    'attachments-storage-mode': async () => storageInfo,
+    'attachment-list': async () =>
+      attachments.map(attachment => ({
+        ...attachment,
+        upload_state: uploadStates[attachment.id],
+      })),
   });
 });
 
@@ -141,7 +161,89 @@ describe('TransactionAttachmentsModal', () => {
     renderModal();
 
     expect(await screen.findByText('No files attached yet.')).toBeVisible();
-    expect(screen.getByText(/stored in this browser only/)).toBeVisible();
+    expect(
+      await screen.findByText(/stored in this browser only/),
+    ).toBeVisible();
+  });
+
+  it('says files are synced when the budget stores them on the server', async () => {
+    storageInfo = { mode: 'server' };
+    renderModal();
+
+    expect(await screen.findByText(/stored on your sync server/)).toBeVisible();
+    expect(screen.queryByText(/stored in this browser only/)).toBeNull();
+  });
+
+  it('explains that an encrypted budget keeps files on this device', async () => {
+    storageInfo = { mode: 'local', reason: 'encrypted' };
+    renderModal();
+
+    expect(await screen.findByText(/end-to-end encrypted/)).toBeVisible();
+  });
+
+  it('marks a file that is waiting to be uploaded', async () => {
+    attachments = [makeAttachment({ id: 'a1', file_name: 'receipt.png' })];
+    uploadStates = { a1: 'pending' };
+    renderModal();
+
+    expect(
+      await attachedFiles().findByText('Uploading on next sync'),
+    ).toBeVisible();
+    expect(
+      attachedFiles().queryByRole('button', { name: /Retry uploading/ }),
+    ).toBeNull();
+  });
+
+  it('marks a file that stopped uploading and retries it', async () => {
+    attachments = [makeAttachment({ id: 'a1', file_name: 'receipt.png' })];
+    uploadStates = { a1: 'failed' };
+    renderModal();
+
+    expect(
+      await attachedFiles().findByText('On this device only'),
+    ).toBeVisible();
+
+    await userEvent.click(
+      attachedFiles().getByRole('button', {
+        name: 'Retry uploading receipt.png',
+      }),
+    );
+
+    expect(retryUpload).toHaveBeenCalledWith({ id: 'a1' });
+    await waitFor(() =>
+      expect(attachedFiles().queryByText('On this device only')).toBeNull(),
+    );
+    expect(attachedFiles().queryByText('Uploading on next sync')).toBeNull();
+  });
+
+  it('offers to try again when the server cannot be reached', async () => {
+    addAttachment.mockResolvedValueOnce({ error: { reason: 'offline' } });
+    renderModal();
+    await screen.findByText('No files attached yet.');
+
+    await userEvent.upload(
+      fileInput(),
+      new File([PNG], 'photo.png', { type: 'image/png' }),
+    );
+
+    expect(
+      await screen.findByText(/The sync server can't be reached/),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+  });
+
+  it('asks to sign in again when the server session expired', async () => {
+    addAttachment.mockResolvedValueOnce({ error: { reason: 'unauthorized' } });
+    renderModal();
+    await screen.findByText('No files attached yet.');
+
+    await userEvent.upload(
+      fileInput(),
+      new File([PNG], 'photo.png', { type: 'image/png' }),
+    );
+
+    expect(await screen.findByText(/Sign in again/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('attaches a picked file and shows it in the list', async () => {

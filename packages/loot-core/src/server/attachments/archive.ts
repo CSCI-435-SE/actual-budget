@@ -12,8 +12,9 @@ import {
 
 // How attachments travel in a budget zip: each file is an entry at
 // `attachments/<id>`, next to `db.sqlite` and `metadata.json`. Only the
-// user's own export carries them; the snapshot uploaded to the sync server
-// never does (see `clearAttachmentRows`).
+// user's own export carries device files; the snapshot uploaded to the
+// sync server never does (see `clearLocalAttachmentRows`). Files stored on
+// the server never travel in a zip.
 
 export const ATTACHMENTS_ZIP_DIR = 'attachments/';
 
@@ -27,12 +28,17 @@ function hasAttachmentsTable(database: Database): boolean {
   return rows.length > 0;
 }
 
-// Attachment rows only describe files on this device, so a copy of the
-// database that leaves the device without its files mustn't keep them.
-// Otherwise a device that downloads it would list attachments it can't open.
-export function clearAttachmentRows(database: Database) {
+// Rows of device files only describe files on this device, so a copy of
+// the database that leaves the device without its files mustn't keep them.
+// Otherwise a device that downloads it would list attachments it can't
+// open. Rows of server files stay: they sync anyway, and keeping them lets
+// a budget downloaded again from the server keep its attachments.
+export function clearLocalAttachmentRows(database: Database) {
   if (hasAttachmentsTable(database)) {
-    sqlite.execQuery(database, 'DELETE FROM transaction_attachments');
+    sqlite.execQuery(
+      database,
+      "DELETE FROM transaction_attachments WHERE COALESCE(storage, 'local') != 'server'",
+    );
   }
 }
 
@@ -59,9 +65,12 @@ export async function collectAttachmentEntries(
     return {};
   }
 
+  // Server files aren't on this device; their rows export without a file
   const rows = sqlite.runQuery<{ id: string }>(
     database,
-    'SELECT id FROM transaction_attachments WHERE tombstone = 0 ORDER BY id',
+    `SELECT id FROM transaction_attachments
+       WHERE tombstone = 0 AND COALESCE(storage, 'local') != 'server'
+       ORDER BY id`,
     [],
     true,
   );

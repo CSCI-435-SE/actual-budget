@@ -173,6 +173,7 @@ export function AttachmentViewerModal({
             {view.status === 'failed' && (
               <ReadFailure
                 reason={view.reason}
+                isOnServer={attachment.storage === 'server'}
                 onRetry={() => setAttempt(current => current + 1)}
                 onRemove={onRemove}
               />
@@ -216,12 +217,47 @@ export function AttachmentViewerModal({
 
 type ReadFailureProps = {
   reason: ReadErrorReason;
+  isOnServer: boolean;
   onRetry: () => void;
   onRemove: () => void;
 };
 
 // Never a blank view: every failure says what happened and what can be done
-function ReadFailure({ reason, onRetry, onRemove }: ReadFailureProps) {
+function ReadFailure({
+  reason,
+  isOnServer,
+  onRetry,
+  onRemove,
+}: ReadFailureProps) {
+  if (reason === 'missing' && isOnServer) {
+    return (
+      <View style={{ gap: 10 }}>
+        <ErrorAlert>
+          <Trans>
+            This file isn't available on your sync server. It may not have
+            finished uploading from the device it was added on.
+          </Trans>
+        </ErrorAlert>
+        <Paragraph style={{ margin: 0 }}>
+          <Trans>
+            Sync that device and try again, or remove the attachment and attach
+            the file again.
+          </Trans>
+        </Paragraph>
+        <View
+          style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}
+        >
+          <Button onPress={onRetry}>
+            <Trans>Try again</Trans>
+          </Button>
+          <Button variant="primary" onPress={onRemove}>
+            <Trans>Remove attachment</Trans>
+          </Button>
+        </View>
+      </View>
+    );
+  }
+
   if (reason === 'missing') {
     return (
       <View style={{ gap: 10 }}>
@@ -251,6 +287,44 @@ function ReadFailure({ reason, onRetry, onRemove }: ReadFailureProps) {
       <ErrorAlert>
         <Trans>This attachment has already been removed.</Trans>
       </ErrorAlert>
+    );
+  }
+
+  if (reason === 'removed') {
+    return (
+      <ErrorAlert>
+        <Trans>
+          This attachment has been removed, possibly on another device.
+        </Trans>
+      </ErrorAlert>
+    );
+  }
+
+  if (reason === 'unauthorized') {
+    return (
+      <ErrorAlert>
+        <Trans>
+          Your sync server session has expired. Sign in again to open this file.
+        </Trans>
+      </ErrorAlert>
+    );
+  }
+
+  if (reason === 'offline') {
+    return (
+      <View style={{ gap: 10 }}>
+        <ErrorAlert>
+          <Trans>
+            This file can't be loaded right now because the sync server can't be
+            reached. Check your connection and try again.
+          </Trans>
+        </ErrorAlert>
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+          <Button onPress={onRetry}>
+            <Trans>Try again</Trans>
+          </Button>
+        </View>
+      </View>
     );
   }
 

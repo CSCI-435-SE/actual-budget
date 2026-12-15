@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -17,7 +17,11 @@ import {
   validateAttachment,
 } from '@actual-app/core/shared/attachments';
 import { isElectron } from '@actual-app/core/shared/environment';
-import type { TransactionAttachmentEntity } from '@actual-app/core/types/models';
+import type { Handlers } from '@actual-app/core/types/handlers';
+import type {
+  AttachmentUploadState,
+  TransactionAttachmentEntity,
+} from '@actual-app/core/types/models';
 import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { Error as ErrorAlert, Warning } from '#components/alerts';
@@ -40,6 +44,9 @@ type TransactionAttachmentsModalProps = Extract<
   { name: 'transaction-attachments' }
 >['options'];
 
+type StorageInfo = Awaited<ReturnType<Handlers['attachments-storage-mode']>>;
+type UploadStates = Partial<Record<string, AttachmentUploadState>>;
+
 type PendingUpload = { key: number; name: string };
 type FailedUpload = { key: number; file: File; error: AttachmentUploadError };
 
@@ -60,6 +67,25 @@ export function TransactionAttachmentsModal({
       () => transactionAttachmentsQuery(transactionId),
       [transactionId],
     );
+
+  const storage = useStorageInfo();
+  const [uploadStates, setUploadStates] = useState<UploadStates>({});
+  const [loadStatesAttempt, setLoadStatesAttempt] = useState(0);
+
+  // The live query has the synced rows; whether each one still has to be
+  // uploaded is only known on this device, so it's asked for whenever the
+  // rows change (an upload changes the row too)
+  useEffect(() => {
+    let isCurrent = true;
+    void loadUploadStates(transactionId).then(states => {
+      if (isCurrent) {
+        setUploadStates(states);
+      }
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [transactionId, attachments, loadStatesAttempt]);
 
   const [pending, setPending] = useState<PendingUpload[]>([]);
   const [failures, setFailures] = useState<FailedUpload[]>([]);
@@ -104,6 +130,16 @@ export function TransactionAttachmentsModal({
     );
   }
 
+  async function retryUpload(attachment: TransactionAttachmentEntity) {
+    setUploadStates(current => ({ ...current, [attachment.id]: 'pending' }));
+    try {
+      await send('attachment-retry-upload', { id: attachment.id });
+    } catch {
+      // The state loaded below shows whether it's still waiting
+    }
+    setLoadStatesAttempt(current => current + 1);
+  }
+
   function openViewer(attachment: TransactionAttachmentEntity) {
     dispatch(
       pushModal({
@@ -127,23 +163,7 @@ export function TransactionAttachmentsModal({
             rightContent={<ModalCloseButton onPress={() => state.close()} />}
           />
           <View style={{ gap: 12, lineHeight: 1.5 }}>
-            {isElectron() ? (
-              <Text style={{ color: theme.pageTextSubdued }}>
-                <Trans>
-                  Files are stored on this device only. They aren't synced to
-                  your other devices.
-                </Trans>
-              </Text>
-            ) : (
-              <Warning>
-                <Trans>
-                  Files are stored in this browser only. They aren't synced to
-                  your other devices, and they are lost if this browser's data
-                  is cleared. Some phones clear site data for apps you haven't
-                  used in a while.
-                </Trans>
-              </Warning>
-            )}
+            {storage != null && <StorageNote storage={storage} />}
 
             <View
               role="list"
@@ -166,7 +186,9 @@ export function TransactionAttachmentsModal({
                 <AttachmentRow
                   key={attachment.id}
                   attachment={attachment}
+                  uploadState={uploadStates[attachment.id]}
                   onOpen={() => openViewer(attachment)}
+                  onRetryUpload={() => void retryUpload(attachment)}
                   onRemove={() => confirmRemove(attachment)}
                 />
               ))}
@@ -296,13 +318,68 @@ export function TransactionAttachmentsModal({
   );
 }
 
+// Where files are kept, so it's clear whether they reach other devices
+function StorageNote({ storage }: { storage: StorageInfo }) {
+  if (storage.mode === 'server') {
+    return (
+      <Text style={{ color: theme.pageTextSubdued }}>
+        <Trans>
+          Files are stored on your sync server and are available on all your
+          devices. Opening one needs a connection to the server.
+        </Trans>
+      </Text>
+    );
+  }
+
+  if (storage.reason === 'encrypted') {
+    return (
+      <Warning>
+        <Trans>
+          This budget is end-to-end encrypted, so its files aren't sent to your
+          sync server. They are stored on this device only and aren't synced to
+          your other devices.
+        </Trans>
+      </Warning>
+    );
+  }
+
+  if (isElectron()) {
+    return (
+      <Text style={{ color: theme.pageTextSubdued }}>
+        <Trans>
+          Files are stored on this device only. They aren't synced to your other
+          devices.
+        </Trans>
+      </Text>
+    );
+  }
+
+  return (
+    <Warning>
+      <Trans>
+        Files are stored in this browser only. They aren't synced to your other
+        devices, and they are lost if this browser's data is cleared. Some
+        phones clear site data for apps you haven't used in a while.
+      </Trans>
+    </Warning>
+  );
+}
+
 type AttachmentRowProps = {
   attachment: TransactionAttachmentEntity;
+  uploadState: AttachmentUploadState | undefined;
   onOpen: () => void;
+  onRetryUpload: () => void;
   onRemove: () => void;
 };
 
-function AttachmentRow({ attachment, onOpen, onRemove }: AttachmentRowProps) {
+function AttachmentRow({
+  attachment,
+  uploadState,
+  onOpen,
+  onRetryUpload,
+  onRemove,
+}: AttachmentRowProps) {
   const { t } = useTranslation();
 
   return (
@@ -326,6 +403,27 @@ function AttachmentRow({ attachment, onOpen, onRemove }: AttachmentRowProps) {
       <Text style={{ color: theme.pageTextSubdued, flexShrink: 0 }}>
         {formatAttachmentSize(attachment.size)}
       </Text>
+      {uploadState === 'pending' && (
+        <Text style={{ color: theme.pageTextSubdued, flexShrink: 0 }}>
+          <Trans>Uploading on next sync</Trans>
+        </Text>
+      )}
+      {uploadState === 'failed' && (
+        <>
+          <Text style={{ color: theme.warningText, flexShrink: 0 }}>
+            <Trans>On this device only</Trans>
+          </Text>
+          <Button
+            variant="bare"
+            aria-label={t('Retry uploading {{name}}', {
+              name: attachment.file_name,
+            })}
+            onPress={onRetryUpload}
+          >
+            <Trans>Retry upload</Trans>
+          </Button>
+        </>
+      )}
       <Button
         variant="bare"
         aria-label={t('Remove {{name}}', { name: attachment.file_name })}
@@ -335,6 +433,43 @@ function AttachmentRow({ attachment, onOpen, onRemove }: AttachmentRowProps) {
       </Button>
     </View>
   );
+}
+
+function useStorageInfo(): StorageInfo | null {
+  const [storage, setStorage] = useState<StorageInfo | null>(null);
+
+  useEffect(() => {
+    let isCurrent = true;
+    void send('attachments-storage-mode')
+      .catch((): StorageInfo => ({ mode: 'local', reason: 'no-server' }))
+      .then(info => {
+        if (isCurrent) {
+          setStorage(info);
+        }
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
+  return storage;
+}
+
+// Which of a transaction's attachments still have to be uploaded. A failure
+// to ask just shows no states: the files themselves are listed either way.
+async function loadUploadStates(transactionId: string): Promise<UploadStates> {
+  try {
+    const rows = await send('attachment-list', { transactionId });
+    const states: UploadStates = {};
+    for (const row of rows) {
+      if (row.upload_state != null) {
+        states[row.id] = row.upload_state;
+      }
+    }
+    return states;
+  } catch {
+    return {};
+  }
 }
 
 // Checks the file the same way the server will, so most problems show up
