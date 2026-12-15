@@ -8,6 +8,7 @@ import {
 } from '#app-sync/attachment-validation';
 import { FileNotFound } from '#app-sync/errors';
 import { requireFileAccess } from '#app-sync/file-access';
+import { withAttachmentLock } from '#app-sync/services/attachment-locks';
 import {
   readAttachmentFile,
   removeAttachmentFile,
@@ -72,21 +73,32 @@ attachmentsRouter.post(
       return;
     }
 
-    try {
-      await writeAttachmentFile(target.fileId, target.attachmentId, data);
-    } catch (error) {
-      console.log('Error writing attachment', error);
+    // Under the attachment's lock, so a retry of the same upload or a
+    // cleanup run can't overlap the write and the row
+    const saved = await withAttachmentLock(
+      target.fileId,
+      target.attachmentId,
+      async () => {
+        try {
+          await writeAttachmentFile(target.fileId, target.attachmentId, data);
+        } catch (error) {
+          console.log('Error writing attachment', error);
+          return false;
+        }
+        saveAttachment({
+          file_id: target.fileId,
+          id: target.attachmentId,
+          size: data.byteLength,
+          mime_type: validation.mimeType,
+          uploaded_at: Date.now(),
+        });
+        return true;
+      },
+    );
+    if (!saved) {
       sendError(res, 500, 'internal-error');
       return;
     }
-
-    saveAttachment({
-      file_id: target.fileId,
-      id: target.attachmentId,
-      size: data.byteLength,
-      mime_type: validation.mimeType,
-      uploaded_at: Date.now(),
-    });
 
     res.send({
       status: 'ok',
@@ -128,15 +140,25 @@ attachmentsRouter.post('/delete', async (req, res) => {
     return;
   }
 
-  if (isAttachmentReferenced(target.fileId, target.attachmentId)) {
+  const deleted = await withAttachmentLock(
+    target.fileId,
+    target.attachmentId,
+    async () => {
+      if (isAttachmentReferenced(target.fileId, target.attachmentId)) {
+        return false;
+      }
+      // The row goes first, so no row is ever left pointing at a removed
+      // file. Deleting something already gone succeeds, so a client can
+      // retry.
+      deleteAttachment(target.fileId, target.attachmentId);
+      await removeAttachmentFile(target.fileId, target.attachmentId);
+      return true;
+    },
+  );
+  if (!deleted) {
     sendError(res, 409, 'attachment-referenced');
     return;
   }
-
-  // The row goes first, so no row is ever left pointing at a removed file.
-  // Deleting something already gone succeeds, so a client can retry.
-  deleteAttachment(target.fileId, target.attachmentId);
-  await removeAttachmentFile(target.fileId, target.attachmentId);
 
   res.send({ status: 'ok' });
 });

@@ -106,10 +106,13 @@ afterAll(async () => {
     db.mutate('DELETE FROM attachment_refs WHERE file_id = ?', [fileId]);
     db.mutate('DELETE FROM user_access WHERE file_id = ?', [fileId]);
     db.mutate('DELETE FROM files WHERE id = ?', [fileId]);
-    await removeAttachmentsForFile(fileId);
   }
+  // In parallel: removing the folders one by one can be slow
+  await Promise.all(
+    createdFiles.map(fileId => removeAttachmentsForFile(fileId)),
+  );
   db.mutate('DELETE FROM users WHERE id = ?', [OTHER_USER_ID]);
-});
+}, 60_000);
 
 describe('/attachments/upload', () => {
   it('stores the file and its row', async () => {
@@ -177,6 +180,20 @@ describe('/attachments/upload', () => {
     expect(res.statusCode).toBe(200);
     expect(getAttachment(fileId, 'a1')?.mime_type).toBe('application/pdf');
     expect(await readAttachmentFile(fileId, 'a1')).toEqual(PDF);
+  });
+
+  it('keeps the file and row matching when the same id is uploaded twice at once', async () => {
+    const fileId = createFile();
+
+    const results = await Promise.all([
+      upload(fileId, 'a1', PNG),
+      upload(fileId, 'a1', PDF),
+    ]);
+
+    expect(results.map(res => res.statusCode)).toEqual([200, 200]);
+    const row = getAttachment(fileId, 'a1');
+    const file = await readAttachmentFile(fileId, 'a1');
+    expect(file).toEqual(row?.mime_type === 'image/png' ? PNG : PDF);
   });
 
   it('rejects uploads to an end-to-end encrypted budget', async () => {
