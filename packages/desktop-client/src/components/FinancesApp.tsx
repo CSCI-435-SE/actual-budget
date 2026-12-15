@@ -20,6 +20,7 @@ import { useNewsNotification } from '#hooks/useNewsNotification';
 import { ScrollProvider } from '#hooks/useScrollListener';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch, useSelector } from '#redux';
+import { appBackgroundStyle } from '#style';
 
 import { UserAccessPage } from './admin/UserAccess/UserAccessPage';
 import { UserDirectoryPage } from './admin/UserDirectory/UserDirectoryPage';
@@ -210,6 +211,7 @@ export function FinancesApp() {
           style={{
             flexDirection: 'row',
             backgroundColor: theme.pageBackground,
+            ...appBackgroundStyle,
             flex: 1,
           }}
         >
@@ -219,6 +221,7 @@ export function FinancesApp() {
             style={{
               color: theme.pageText,
               backgroundColor: theme.pageBackground,
+              ...appBackgroundStyle,
               flex: 1,
               overflow: 'hidden',
               width: '100%',

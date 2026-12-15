@@ -26,6 +26,7 @@ import { loadPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector } from '#redux';
 
 import { AuthSettings } from './AuthSettings';
+import { BackgroundSettings } from './BackgroundSettings';
 import { Backups } from './Backups';
 import { BudgetTypeSettings } from './BudgetTypeSettings';
 import { EncryptionSettings } from './Encryption';
@@ -253,6 +254,8 @@ export function Settings() {
         <ThemeSettings />
         <FontSizeSettings />
         <IconSizeSettings />
+        {/* Mobile pages don't draw the app background, so hide it there */}
+        {!isNarrowWidth && <BackgroundSettings />}
         <FormatSettings />
         <LanguageSettings />
         <AuthSettings />
