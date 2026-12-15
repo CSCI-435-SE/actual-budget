@@ -37,8 +37,11 @@ export function getAttachmentsRoot() {
 }
 
 export function getAttachmentsDirForFile(fileId: FileId) {
-  if (!isValidFileId(fileId)) {
-    throw new Error(`Invalid file id: "${fileId}"`);
+  // The FileId brand doesn't prove the id is safe in a path (it may come
+  // from a cast), so check it again as a plain string
+  const id: string = fileId;
+  if (!isValidFileId(id)) {
+    throw new Error(`Invalid file id: "${id}"`);
   }
   return join(getAttachmentsRoot(), fileId);
 }
