@@ -185,6 +185,61 @@ describe('AttachmentViewerModal', () => {
     expect(readAttachment).toHaveBeenCalledTimes(2);
   });
 
+  it('says a server file may not have finished uploading, and offers to try again', async () => {
+    readAttachment
+      .mockResolvedValueOnce({ error: { reason: 'missing' } })
+      .mockResolvedValueOnce({ attachment: IMAGE, data: PNG });
+    renderViewer({ ...IMAGE, storage: 'server' });
+
+    expect(
+      await screen.findByText(/may not have finished uploading/),
+    ).toBeVisible();
+    expect(
+      screen.queryByText(/This file is missing from this device/),
+    ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Remove attachment' }),
+    ).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(
+      await screen.findByRole('img', { name: 'receipt.png' }),
+    ).toBeVisible();
+  });
+
+  it('offers to try again when the server cannot be reached', async () => {
+    readAttachment
+      .mockResolvedValueOnce({ error: { reason: 'offline' } })
+      .mockResolvedValueOnce({ attachment: IMAGE, data: PNG });
+    renderViewer({ ...IMAGE, storage: 'server' });
+
+    expect(await screen.findByText(/can't be loaded right now/)).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(
+      await screen.findByRole('img', { name: 'receipt.png' }),
+    ).toBeVisible();
+  });
+
+  it('says when the attachment was removed on another device', async () => {
+    readAttachment.mockResolvedValue({ error: { reason: 'removed' } });
+    renderViewer({ ...IMAGE, storage: 'server' });
+
+    expect(
+      await screen.findByText(/removed, possibly on another device/),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('asks to sign in again when the server session expired', async () => {
+    readAttachment.mockResolvedValue({ error: { reason: 'unauthorized' } });
+    renderViewer({ ...IMAGE, storage: 'server' });
+
+    expect(await screen.findByText(/Sign in again/)).toBeVisible();
+  });
+
   it('says when the attachment was already removed', async () => {
     readAttachment.mockResolvedValue({ error: { reason: 'not-found' } });
     renderViewer(IMAGE);

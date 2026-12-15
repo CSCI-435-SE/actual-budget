@@ -30,6 +30,7 @@ const server = vi.hoisted(() => ({
 
 vi.mock('./server-client', () => ({
   getAttachmentStorageMode: server.mode,
+  getAttachmentStorageInfo: () => ({ mode: server.mode() }),
   uploadAttachmentToServer: server.upload,
   downloadAttachmentFromServer: server.download,
   deleteAttachmentFromServer: server.remove,

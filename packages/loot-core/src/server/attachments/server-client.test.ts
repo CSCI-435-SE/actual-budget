@@ -6,6 +6,7 @@ import { setServer } from '#server/server-config';
 import {
   deleteAttachmentFromServer,
   downloadAttachmentFromServer,
+  getAttachmentStorageInfo,
   getAttachmentStorageMode,
   uploadAttachmentToServer,
 } from './server-client';
@@ -77,6 +78,30 @@ describe('getAttachmentStorageMode', () => {
   it('stores on the device when no budget is open', () => {
     prefs.unloadPrefs();
     expect(getAttachmentStorageMode()).toBe('local');
+  });
+});
+
+describe('getAttachmentStorageInfo', () => {
+  it('says why a budget stores attachments on the device', async () => {
+    expect(getAttachmentStorageInfo()).toEqual({ mode: 'server' });
+
+    await prefs.savePrefs({ encryptKeyId: 'key' }, { avoidSync: true });
+    expect(getAttachmentStorageInfo()).toEqual({
+      mode: 'local',
+      reason: 'encrypted',
+    });
+
+    await prefs.savePrefs({ cloudFileId: undefined }, { avoidSync: true });
+    expect(getAttachmentStorageInfo()).toEqual({
+      mode: 'local',
+      reason: 'not-uploaded',
+    });
+
+    setServer(null);
+    expect(getAttachmentStorageInfo()).toEqual({
+      mode: 'local',
+      reason: 'no-server',
+    });
   });
 });
 

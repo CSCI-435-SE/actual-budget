@@ -17,21 +17,31 @@ import type {
 
 export type AttachmentStorageMode = 'local' | 'server';
 
-// Where new attachments of the open budget are stored. A budget stores them
-// on the server once it has a sync server and has been uploaded to it,
-// unless it is end-to-end encrypted: the server would hold those files
-// unencrypted. This only decides where new attachments go; opening one
-// follows its own row's `storage`.
-export function getAttachmentStorageMode(): AttachmentStorageMode {
+export type AttachmentStorageInfo =
+  | { mode: 'server' }
+  | { mode: 'local'; reason: 'no-server' | 'not-uploaded' | 'encrypted' };
+
+// Where new attachments of the open budget are stored, and for 'local' why.
+// A budget stores them on the server once it has a sync server and has been
+// uploaded to it, unless it is end-to-end encrypted: the server would hold
+// those files unencrypted. This only decides where new attachments go;
+// opening one follows its own row's `storage`.
+export function getAttachmentStorageInfo(): AttachmentStorageInfo {
   const budgetPrefs = prefs.getPrefs();
-  if (
-    getServer() != null &&
-    budgetPrefs?.cloudFileId &&
-    !budgetPrefs.encryptKeyId
-  ) {
-    return 'server';
+  if (getServer() == null) {
+    return { mode: 'local', reason: 'no-server' };
   }
-  return 'local';
+  if (!budgetPrefs?.cloudFileId) {
+    return { mode: 'local', reason: 'not-uploaded' };
+  }
+  if (budgetPrefs.encryptKeyId) {
+    return { mode: 'local', reason: 'encrypted' };
+  }
+  return { mode: 'server' };
+}
+
+export function getAttachmentStorageMode(): AttachmentStorageMode {
+  return getAttachmentStorageInfo().mode;
 }
 
 export type AttachmentServerError = {

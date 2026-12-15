@@ -28,11 +28,15 @@ import { listAttachmentsForExport } from './export';
 import {
   deleteAttachmentFromServer,
   downloadAttachmentFromServer,
+  getAttachmentStorageInfo,
   getAttachmentStorageMode,
   isServerReachable,
   uploadAttachmentToServer,
 } from './server-client';
-import type { AttachmentServerError } from './server-client';
+import type {
+  AttachmentServerError,
+  AttachmentStorageInfo,
+} from './server-client';
 import {
   hasAttachmentFile,
   readAttachmentFile,
@@ -108,6 +112,7 @@ export type AttachmentHandlers = {
   'attachments-cleanup': typeof runCleanup;
   'attachments-export-list': typeof listForExport;
   'attachment-retry-upload': typeof retryUpload;
+  'attachments-storage-mode': typeof getStorageMode;
 };
 
 export const app = createApp<AttachmentHandlers>();
@@ -119,6 +124,12 @@ app.method('attachment-read', readAttachment);
 app.method('attachments-cleanup', runCleanup);
 app.method('attachments-export-list', listForExport);
 app.method('attachment-retry-upload', retryUpload);
+app.method('attachments-storage-mode', getStorageMode);
+
+// Where new attachments of the open budget go, so the UI can explain it
+async function getStorageMode(): Promise<AttachmentStorageInfo> {
+  return getAttachmentStorageInfo();
+}
 
 // Attachments stored on this device before the budget stored them on the
 // server are uploaded after each successful sync (see upload-existing.ts)
