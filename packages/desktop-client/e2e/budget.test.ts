@@ -369,6 +369,8 @@ test.describe('Budget responsive layout', () => {
   let budgetPage: BudgetPage;
 
   const sidebar = () => page.getByTestId('sidebar');
+  // Mobile-only: rendered by components/mobile/budget/BudgetTable.
+  const mobileBudgetTableHeader = () => page.getByTestId('budget-table-header');
 
   async function setWidth(width: number) {
     await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
@@ -465,12 +467,16 @@ test.describe('Budget responsive layout', () => {
 
   test('switches to the mobile layout below the small breakpoint', async () => {
     await setWidth(MOBILE_BELOW);
-    await expect(budgetPage.budgetTable).toBeVisible();
+    await expect(budgetPage.budgetTableTotals).toBeVisible();
     await expect(sidebar()).toHaveCount(1);
 
     await setWidth(MOBILE_BELOW - 1);
     await expect(sidebar()).toHaveCount(0);
-    await expect(budgetPage.budgetTable).toHaveCount(0);
+    // Assert on layout-exclusive ids, never the shared `budget-table` id: both
+    // budget tables use it, so counting it only passes during the gap between
+    // the desktop table unmounting and the mobile one mounting.
+    await expect(budgetPage.budgetTableTotals).toHaveCount(0);
+    await expect(mobileBudgetTableHeader()).toBeVisible();
   });
 
   test('pinned sidebar is clamped to a third of the viewport after the window shrinks', async () => {

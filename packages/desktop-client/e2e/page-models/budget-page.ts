@@ -17,7 +17,10 @@ export class BudgetPage {
 
     this.budgetSummary = page.getByTestId('budget-summary');
     this.budgetTable = page.getByTestId('budget-table');
-    this.budgetTableTotals = this.budgetTable.getByTestId('budget-totals');
+    // Not scoped to `budgetTable`: the desktop and mobile budget tables share
+    // the `budget-table` test id, so chaining off it makes this locator depend
+    // on which layout is mounted. `budget-totals` is desktop-only.
+    this.budgetTableTotals = page.getByTestId('budget-totals');
     this.selectedMonthButton = page.getByTestId('selected-budget-month');
     this.nextMonthButton = page.getByTitle('Next month');
     this.budgetTableScrollContainer = page.getByTestId(
