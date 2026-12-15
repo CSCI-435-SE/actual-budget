@@ -626,12 +626,12 @@ describe('attachment-read', () => {
     });
   });
 
-  it('reports a removed attachment as not found', async () => {
+  it('reports a removed attachment as removed', async () => {
     const added = await add('plain');
     await removeAttachment({ id: added.id });
 
     expect(await readAttachment({ id: added.id })).toEqual({
-      error: { reason: 'not-found' },
+      error: { reason: 'removed' },
     });
   });
 

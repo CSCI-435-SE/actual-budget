@@ -1,6 +1,7 @@
 import * as fs from '#platform/server/fs';
 import { logger } from '#platform/server/log';
 import * as db from '#server/db';
+import { runMutator } from '#server/mutators';
 import * as prefs from '#server/prefs';
 
 import {
@@ -21,6 +22,12 @@ import {
 // Each step can be interrupted at any point and leaves things consistent:
 // rows are always removed before their files, so no row ever points at a
 // file that cleanup removed.
+//
+// Rows of files stored on the sync server (#180) sync between devices, so
+// they are never deleted: a late message from another device would bring
+// back a partial row. Once past the grace period, such a row is marked
+// removed with a synced `tombstone = 1`, which lets the server clean up
+// the file, and the row stays.
 
 export const ATTACHMENT_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -128,12 +135,15 @@ function stampRows(now: number) {
 }
 
 // Step 2. Rows first, then files. A file left behind if removing it fails is
-// picked up by step 3 later.
+// picked up by step 3 later. Server rows are only marked removed.
 async function purgeRows(budgetId: string, cutoff: number): Promise<number> {
+  await releaseServerRows(cutoff);
+
   // The select and the delete run with nothing awaited in between, so both
   // see the same database
   const condition = `deleted_at IS NOT NULL AND deleted_at <= ?
-    AND (tombstone = 1 OR NOT ${TRANSACTION_IS_LIVE})`;
+    AND (tombstone = 1 OR NOT ${TRANSACTION_IS_LIVE})
+    AND COALESCE(storage, 'local') != 'server'`;
   const rows = db.runQuery<{ id: string }>(
     `SELECT id FROM transaction_attachments WHERE ${condition}`,
     [cutoff],
@@ -159,6 +169,28 @@ async function purgeRows(budgetId: string, cutoff: number): Promise<number> {
   return rows.length;
 }
 
+// Server rows of deleted transactions, past the grace period, get a synced
+// tombstone so the server can release their files. Removed server rows are
+// tombstoned already.
+async function releaseServerRows(cutoff: number) {
+  const rows = db.runQuery<{ id: string }>(
+    `SELECT id FROM transaction_attachments
+       WHERE storage = 'server' AND tombstone = 0
+         AND deleted_at IS NOT NULL AND deleted_at <= ?
+         AND NOT ${TRANSACTION_IS_LIVE}`,
+    [cutoff],
+    true,
+  );
+  if (rows.length === 0) {
+    return;
+  }
+  await runMutator(async () => {
+    for (const { id } of rows) {
+      await db.update('transaction_attachments', { id, tombstone: 1 });
+    }
+  });
+}
+
 // Steps 3 and 4. A file with no row is removed once it has had no row for
 // the whole grace period. A temporary file is removed the next time cleanup
 // finds it, rather than straight away, so a save in progress isn't disturbed.
@@ -180,12 +212,19 @@ async function removeUnusedFiles(
   if (!isOpen()) {
     return 0;
   }
-  // All rows, removed ones included: their files are step 2's to remove
+  // All device rows, removed ones included: their files are step 2's to
+  // remove. A file of a server row isn't kept on this device, so it counts
+  // as unused (one left behind after uploading it, for example).
   const rowIds = new Set(
     db
       .runQuery<{
         id: string;
-      }>('SELECT id FROM transaction_attachments', [], true)
+      }>(
+        `SELECT id FROM transaction_attachments
+           WHERE COALESCE(storage, 'local') != 'server'`,
+        [],
+        true,
+      )
       .map(row => row.id),
   );
 

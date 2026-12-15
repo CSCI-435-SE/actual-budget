@@ -96,18 +96,19 @@ async function ownerTransactions(
 // Lists the attachments of the transactions `query` matches, ready to export:
 // oldest transaction first, each attachment once, with a unique export name.
 // Only reads rows; the UI reads each file with `attachment-read`, the same
-// check as viewing one attachment.
+// check as viewing one attachment. `hasServerFiles` says whether any of
+// them are stored on the sync server.
 export async function listAttachmentsForExport(
   query: Query,
-): Promise<AttachmentExportEntry[]> {
+): Promise<{ entries: AttachmentExportEntry[]; hasServerFiles: boolean }> {
   const ownerIds = await ownerIdsOf(query);
   if (ownerIds.length === 0) {
-    return [];
+    return { entries: [], hasServerFiles: false };
   }
 
   const attachments = await attachmentsOfTransactions(ownerIds);
   if (attachments.length === 0) {
-    return [];
+    return { entries: [], hasServerFiles: false };
   }
 
   const owners = await ownerTransactions([
@@ -135,7 +136,7 @@ export async function listAttachmentsForExport(
     );
 
   const usedNames = new Set<string>();
-  return withOwner.map(({ attachment, owner }) => ({
+  const entries = withOwner.map(({ attachment, owner }) => ({
     attachmentId: attachment.id,
     transactionId: owner.id,
     exportName: makeAttachmentExportName(
@@ -156,4 +157,10 @@ export async function listAttachmentsForExport(
     notes: owner.notes,
     amount: owner.amount,
   }));
+  return {
+    entries,
+    hasServerFiles: withOwner.some(
+      ({ attachment }) => attachment.storage === 'server',
+    ),
+  };
 }

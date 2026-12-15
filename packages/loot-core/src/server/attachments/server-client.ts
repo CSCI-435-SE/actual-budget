@@ -139,6 +139,24 @@ export async function deleteAttachmentFromServer(
   }
 }
 
+// Whether the sync server answers at all, using the same `/info` check as
+// `get-server-version`
+export async function isServerReachable(): Promise<boolean> {
+  const server = getServer();
+  if (server == null) {
+    return false;
+  }
+  try {
+    const response = await fetch(server.BASE_SERVER + '/info', {
+      method: 'GET',
+    });
+    return response.status === 200;
+  } catch (error) {
+    logger.log('Sync server is unreachable', error);
+    return false;
+  }
+}
+
 async function getServerContext(
   attachmentId: string,
 ): Promise<ServerContext | { error: AttachmentServerError }> {
